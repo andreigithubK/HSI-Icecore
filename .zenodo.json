@@ -2,7 +2,5 @@
   "creators": [{"name": "Kurbatov, Andrei"}],
   "title": "HSI-Icecore",
   "upload_type": "software",
-  "communities": [
-    {"identifier": "IceSpec "}
-  ]
+  "communities": [{"identifier": "icespec"}]
 }
