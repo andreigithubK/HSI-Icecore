@@ -1,6 +1,14 @@
 {
-  "creators": [{"name": "Kurbatov, Andrei"}],
+  "creators": [
+    {"name": "Zhizhin, Mikhail"},
+    {"name": "Kurbatov, Andrei"},
+    {"name": "Rumsey, Roisin"}
+  ],
   "title": "HSI-Icecore",
   "upload_type": "software",
-  "communities": [{"identifier": "icespec"}]
+  "license": "GPL-3.0-only",
+  "communities": [
+    {"identifier": "icespec"}
+    {"identifier": "paleoimaging"}
+  ]
 }
