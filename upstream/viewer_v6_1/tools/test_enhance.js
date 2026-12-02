@@ -1,0 +1,15 @@
+const fs=require('fs'),assert=require('assert'),vm=require('vm');
+const code=fs.readFileSync(__dirname+'/background_enhance.js','utf8').split('let backgroundEnhancedCache')[0];
+vm.runInThisContext(code);
+const w=30,h=300,a=new Float32Array(w*h).fill(50);
+for(let y=100;y<130;y++)for(let x=0;x<w;x++)a[y*w+x]=25;
+for(let y=200;y<230;y++)for(let x=0;x<w;x++)a[y*w+x]=75;
+const z=enhanceValues(a,w,h,300,294,'layers',.65);
+const inverse=enhanceValues(a.map(v=>100-v),w,h,300,294,'layers',.65);
+assert(z[115*w+15]<128 && z[215*w+15]>128);
+assert(z.every((v,i)=>Math.abs(v+inverse[i]-255)<=1));
+const constant=new Float32Array(100).fill(23);
+assert(enhanceValues(constant,10,10,10,100,'stretch',.65).every(v=>v===23));
+assert(enhanceValues(constant,10,10,10,100,'layers',.65).every(v=>v===128));
+assert(boxAxis(Float32Array.of(0,3,6),3,1,1,false).every((v,i)=>v===[1.5,3,4.5][i]));
+console.log('PASS polarity symmetry, constant images, box smoothing');

@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alhic2501-rc4-portable-staging"
+version = "0.0.0"
+description = "Unpublished scientific reproduction and packaging tools for ALHIC-2501 RC4"
+requires-python = ">=3.10"
+# Native science dependencies are provided by the original pinned RC3 virtualenv.
+
+[tool.setuptools]
+packages = []

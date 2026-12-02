@@ -1,0 +1,12 @@
+{
+  "v13_code": "/absolute/path/to/upstream/v13_fullwell",
+  "v13_run": "/absolute/path/to/archived_v13_run",
+  "hsi_root": "/absolute/path/to/measured/July2026",
+  "metadata": "/absolute/path/to/frozen_operational_metadata.csv",
+  "noise_params": "/absolute/path/to/engine/defaults/session_noise_params_rc3_REFERENCE_ONLY_DEFAULT.json",
+  "review": "/absolute/path/to/archived_v13_run/review",
+  "hdr_root": "/absolute/path/to/archived_v13_run",
+  "old_output_root": "/absolute/path/to/original_RC3_output",
+  "old_config": "/absolute/path/to/original_RC3_workflow_config.json",
+  "frozen_run": "/absolute/path/to/frozen_v12_1_last20"
+}

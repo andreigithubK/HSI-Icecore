@@ -1,0 +1,1391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALHIC-2501 · RC4 measured viewer</title>
+<style>
+:root{font:16px/1.5 system-ui,sans-serif;color:#182a29;background:#edf3f1;--ink:#182a29;--muted:#475d59;--line:#d7e3df;--brand:#155b4b}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1250px;margin:auto;padding:clamp(16px,4vw,54px)}
+header{margin:0 0 24px}
+h1{margin:0;color:#164438;font-size:clamp(1.9rem,5vw,3.2rem);line-height:1.12}
+h2{font-size:1.18rem;margin:0}
+p{margin:.55rem 0}
+small,.muted{color:var(--muted)}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:clamp(12px,2.7vw,26px);margin:15px 0}
+.controls{display:grid;grid-template-columns:1fr 1.4fr 1fr auto;gap:12px;align-items:end}
+label{display:grid;gap:4px;font-weight:600;min-width:0}
+select,button,input{font:inherit;border:1px solid #798d87;border-radius:6px;padding:8px 9px;min-width:0;background:white;color:var(--ink)}
+select{width:100%}
+button{background:var(--brand);border-color:var(--brand);color:white;cursor:pointer;white-space:nowrap}
+button:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:3px solid #076b8a;outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;gap:.4em 1.25em;margin:13px 0 3px;padding:0;list-style:none;font-size:.91rem}
+.legend li::before{content:"";display:inline-block;width:.65em;height:.65em;border-radius:50%;margin-right:.35em;background:var(--dot)}
+canvas{display:block;width:100%;height:340px;margin-top:6px;touch-action:pan-y}
+.depth-controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin:14px 0}
+.depth-controls input{width:9em}
+#gap-option{display:flex;align-items:center;gap:8px}
+#gap-option[hidden]{display:none}
+.track-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 16px;margin:10px 0}
+.track-options label{display:flex;gap:8px;align-items:center;font-weight:400}
+#point{min-height:2.7em;font-size:.92rem;color:var(--muted);font-variant-numeric:tabular-nums}
+figure{margin:0} img{display:block;max-width:100%;height:auto;margin:.7rem auto}
+summary{cursor:pointer;font-weight:650;color:var(--brand)}
+[hidden]{display:none!important}
+@media(max-width:780px){.controls{grid-template-columns:1fr 1fr}canvas{height:300px}}
+@media(max-width:450px){.controls{grid-template-columns:1fr}}
+.release-download{display:inline-block;margin:0 1rem .5rem 0}.release-acquisition{border-top:1px solid var(--line);padding:.75rem 0}
+.linked-tools{display:flex;align-items:end;gap:.75rem;flex-wrap:wrap;margin:.7rem 0}
+.linked-tools label{font-size:.9rem}.linked-check{display:flex;align-items:center}
+.linked-inspector{border-top:1px solid var(--line);margin-top:1rem;padding-top:1rem}
+#linked-detail{cursor:crosshair;min-width:720px;width:100%}
+.linked-scroll{overflow-x:auto}
+#linked-list{display:flex;flex-wrap:wrap;gap:.35rem;margin:.35rem 0}
+#linked-list button{font-size:.82rem;padding:4px 8px}
+.parameter-list dt{font-weight:650}
+.parameter-list dd{margin:0 0 .65rem}
+.acquisition-chart{overflow-x:auto;margin-top:.5rem}
+.acquisition-overview{display:block;width:100%;min-width:650px;height:auto;font-size:13px;fill:var(--ink)}
+
+</style>
+</head>
+<body><main>
+<header>
+<h1>ALHIC-2501 ice-core depth profiles</h1>
+<p class="muted">RC4 · Generated from run products</p>
+</header>
+<section class="panel" aria-labelledby="build-title">
+<h2 id="build-title">Run coverage</h2>
+<p>@@build-summary@@</p>
+<figure class="acquisition-chart">@@acquisition-overview@@
+<figcaption class="muted"><small>Each column is one core section. Hover over a section for its recorded settings. Frame rate and nominal exposure are shown where acquisition metadata are available.</small></figcaption>
+</figure>
+</section>
+<section class="panel" id="fallback"><h2>Measured overview</h2>
+<p>Interactive measured profiles and registered HDR imagery.</p>
+<p id="startup-error" hidden>The interactive controls could not start.</p>
+<noscript><p>Enable JavaScript to explore acquisitions and download CSV data.</p></noscript>
+@@overview@@</section>
+<div id="interactive" hidden>
+<section class="panel" aria-labelledby="profile-title">
+<h2 id="profile-title">Depth profiles and tilted layers</h2>
+<div class="controls">
+<label>Depth range<select id="scope"><option value="terminal">Last 20 m</option><option value="full">Full icecore</option></select></label>
+<label>Acquisition<select id="acquisition"></select></label>
+<label>Measurement<select id="measurement"><option value="combined">Bubble + spectral profiles</option><option value="stack">Bubble profiles · stack</option><option value="spectral">Spectral parameters · stack</option></select></label>
+<button id="csv" type="button">Download raw CSV</button>
+<button id="optical-csv" type="button" hidden>Download optical CSV</button>
+</div>
+<form class="depth-controls" id="depth-form">
+<label>Go to depth (m)<input id="depth" type="number" step="any" required placeholder="e.g. 12.25"></label>
+<button type="submit">Go</button>
+</form>
+<p id="depth-note" class="muted" role="status"></p>
+<div class="depth-controls">
+<label>Plot style<select id="mode"><option value="band">Median ± MAD</option><option value="median">Median</option><option value="raw">Raw scatter</option><option value="overlay">Raw scatter + median ± MAD</option></select></label>
+<label>Depth bin<select id="bin"><option value="auto">Auto</option><option value="0.05">0.05 m</option><option value="0.1">0.10 m</option><option value="0.25">0.25 m</option><option value="0.5">0.50 m</option><option value="1">1 m</option><option value="2">2 m</option><option value="5">5 m</option></select></label>
+<label>Y-axis<select id="y-scale"><option value="fit">Fit main data · arrow outliers</option><option value="all">Show full range</option><option value="zero">Include zero</option></select></label>
+<button id="summary-csv" type="button">Download median &amp; MAD CSV</button>
+</div>
+<details id="track-picker">
+<summary>Optional tracks</summary>
+<div id="bubble-options" class="track-options"></div>
+<div id="optical-options" class="track-options"></div>
+</details>
+
+<details id="stack-rationale"><summary>About these tracks</summary><p>Bubble density, projected fraction and equivalent diameter summarize bubble abundance, coverage and size. Visible responses report relative camera signal in bubbles and background ice.</p></details>
+<p class="muted" id="coverage"></p>
+<p class="muted" id="diameter-note" hidden>Measured equivalent diameter is unavailable in the selected RC4 input.</p>
+<p class="muted" id="optical-note" hidden>These are relative camera responses and derived ratios. Interpret the 50/100 and provisional 100/100 illumination groups separately.</p>
+<details id="shallow-note" hidden><summary>Optical coverage notes</summary><p>Blank values mark excluded edges, held depth scales, or insufficient measured support. Bubble-to-background ratios need both signals.</p></details>
+<p class="muted" id="summary-note"></p>
+<label id="gap-option"><input id="gap-lines" type="checkbox" checked> Interpolate between core samples</label>
+<p class="muted" id="gap-key"></p>
+<p class="muted" id="scale-key" hidden>↑ and ↓ mark values beyond the plotted y-axis. Select Show full range to see their magnitude on the plot.</p>
+<ul id="legend" class="legend" aria-label="Data status legend"></ul>
+<div class="linked-tools">
+<label>Layer display<select id="linked-filter"><option value="all">All candidates</option><option value="strong">Strong linear candidates</option><option value="unflagged">Exclude review flags</option></select></label>
+<label>Minimum layer score <output id="linked-score-readout" for="linked-score">Off</output><input id="linked-score" type="range" min="0" max="1" step="0.1" value="0"></label>
+<button id="linked-download" type="button">Download layer candidates CSV</button>
+<p class="muted" id="linked-overview-note"></p>
+</div>
+<canvas id="plot" tabindex="0" aria-label="Profiles and tilted-layer candidates on a shared depth axis. Use left and right arrow keys to inspect successive samples or summary bins."></canvas>
+<p id="point" aria-live="off"></p>
+<div class="linked-inspector" aria-labelledby="linked-title">
+<h2 id="linked-title">Depth cursor · HDR, background and section profiles</h2>
+<div class="linked-tools">
+<label>Load archived HDR files<input id="linked-hdr-files" type="file" accept=".png,image/png" multiple></label>
+<p class="muted" id="linked-hdr-status" role="status">Choose original Jetstream HDR PNGs to add registered images to this session.</p>
+</div>
+<p id="linked-selection" role="status">Select a depth in the profile stack to inspect the matching section.</p>
+<div id="linked-controls" class="linked-tools" hidden>
+<label>Depth span<select id="linked-span"><option value="0.25">0.25 m</option><option value="0.10">0.10 m</option><option value="full">Full section</option></select></label>
+<label>Section depth (m)<input id="linked-slider" type="range" step="0.0005"></label>
+<button id="linked-section" type="button">Focus stack on this acquisition</button>
+<label>Background display<select id="background-mode"><option value="stretch" selected>Contrast stretch</option><option value="original">Original Telea</option><option value="layers">Local layer contrast</option></select></label>
+<label>Background gamma<select id="background-gamma"><option value="1">1.0 · linear</option><option value="0.65" selected>0.65 · brighter</option><option value="0.45">0.45 · strong lift</option></select></label>
+<label class="linked-check"><input id="linked-traces" type="checkbox" checked> Draw layer traces on HDR</label>
+</div>
+<div class="linked-scroll"><canvas id="linked-detail" hidden tabindex="0" aria-label="HDR, bubble-removed background and measurement tracks aligned by depth. Up and down arrows move the depth cursor."></canvas></div>
+<p class="muted">Background: archived Telea bubble-hole inpainting. Contrast stretch uses section-wide 2–98% percentiles and gamma; local layer contrast uses a 60 mm axial trend removal and 5 mm transverse × 1.5 mm axial smoothing (nominal transverse pitch 100 µm). Display only, not calibrated radiance or detector evidence. Layer overlays remain on HDR.</p>
+<p class="muted" id="linked-readout"></p>
+<div id="linked-list"></div>
+<details id="linked-excerpt" hidden><summary>Open measured QC crop</summary><p class="muted">This excerpt has no verified depth registration. The cursor applies to the linked profiles and layer depths.</p><img id="linked-excerpt-img" loading="lazy" alt="Measured acquisition QC excerpt"></details>
+</div>
+</section>
+<section class="panel" id="image-panel" hidden aria-labelledby="image-title">
+<h2 id="image-title">Measured HSI crop</h2>
+<figure id="crop-figure" hidden><img id="crop" width="920" alt="Measured HSI crop with native detector support overlays">
+<figcaption><small>Preview of the measured crop. Overlay colors mark baseline A (green), joint support (purple), BLUE (blue) and NIR (orange).</small></figcaption></figure>
+<p class="muted" id="crop-note"></p>
+</section>
+<details id="guide" class="panel">
+<summary>Measurements and quality flags</summary>
+<p>Across gaps between acquisitions, the dashed lines join the median, median − MAD, and median + MAD separately. The lighter shading fills the space between the interpolated MAD bounds. These display estimates are excluded from CSV downloads.</p>
+<p>Fit main data uses the values inside the outer fences (Q1 − 3 × IQR and Q3 + 3 × IQR), assessed independently for raw points, medians, and each MAD bound. For fewer than 12 values in a series, it uses the full range. Arrows mark values beyond the plotted limits. Show full range includes all values. Include zero also anchors the full range to zero. CSVs retain the original values. The y-axis can change when you switch depth ranges, acquisitions, or plot styles.</p>
+<p>Each raw point is one sampled window. Summary bins are computed separately for each acquisition and use at least three finite values. MAD is the unscaled median absolute deviation from the bin median. The shaded band shows spread in the sampled values. Angle is available as raw scatter because orientations wrap at ±90°. Bubble density is the valid bubble-center count divided by usable projected area. Projected bubble fraction is the fraction of that area covered by the bubble mask. Center support measures how much of the center-sampling region has usable detector support.</p>
+<p>Blue/NIR recovery estimates are provisional. Low-support and excluded-edge windows retain their center-support diagnostics. Held depth scales are omitted from the plotted data. The CSV retains their nominal depths and flags, with measurement fields blank.</p>
+<p>The combined stack uses one depth axis. Each series keeps its measured depth grid. Raw bubble and optical CSVs are separate because their depth centers differ.</p>
+<p>Spectral parameters come from the RC4 optical profiles on their own 5 mm depth grid. Visible responses use eligible bands from 430–700 nm, red from 600–750 nm, and NIR from 850–960 nm. The broadband bubble / background ratio divides the two visible response summaries. The paired 550–700 nm index uses background / bubble ratios at matching wavelengths, takes their median R, and reports R/(1+R). Interpolation between optical acquisitions is limited to the same illumination group.</p>
+<p>The volume proxy is a projected-area-normalized estimate. Eligible baseline windows include this measurement when the selected table supplies it. The plotted light signals are camera measurements under the scanner illumination, in relative units.</p>
+</details>
+<details id="parameter-dictionary" class="panel">
+<summary>Parameter dictionary</summary>
+
+<h3>Acquisition overview</h3>
+<dl class="parameter-list">
+<dt>Section availability</dt>
+<dd>Status of each numbered core section in this build. A profile can be available even when some windows are masked or its HDR image is unavailable. Held, excluded, and geometry-blocked sections are shown separately from sections without a selected acquisition.</dd>
+<dt>Frame rate (fps)</dt>
+<dd>Recorded acquisition rate in frames per second. For a line scan, each frame contributes one spatial line.</dd>
+<dt>Exposure setting</dt>
+<dd>Nominal exposure value recorded in the acquisition metadata, shown on its original numeric scale.</dd>
+</dl>
+
+<h3>Depth and plot summaries</h3>
+<dl class="parameter-list">
+<dt>Depth (m)</dt>
+<dd>Physical depth along the ice core. A raw profile point is placed at the center of its measurement window or optical bin. In the HDR detail, depth increases down the image and the adjacent tracks.</dd>
+<dt>Median and MAD</dt>
+<dd>The line is the median of the finite measurements in each display bin. The band extends one unscaled median absolute deviation (MAD) above and below that median. For size and elongation, each input window already contains a median across measured bubbles. The readout gives the number of input values (<var>n</var>) and how many were provisional.</dd>
+</dl>
+
+<h3>Bubble measurements</h3>
+<p>Bubble measurements describe the projected scan image. The measurement window is nominally 10 mm long and advances in 5 mm steps.</p>
+<dl class="parameter-list">
+<dt>Bubble density (bubbles/cm²)</dt>
+<dd>Valid bubble count divided by usable projected area in the window.</dd>
+<dt>Projected bubble fraction</dt>
+<dd>Fraction of usable center-sampling pixels covered by the bubble mask. A value of 0.20 means 20% of the usable image area is covered. This is a two-dimensional area fraction.</dd>
+<dt>Center support fraction</dt>
+<dd>Number of pixels eligible to serve as bubble centers divided by the nominal number in the center-search region of the window. This is a coverage diagnostic, expressed as a fraction from 0 to 1.</dd>
+<dt>Valid bubble count</dt>
+<dd>Number of accepted bubble objects whose detector seed lies in the measurement window.</dd>
+<dt>Usable projected area (cm²)</dt>
+<dd>Projected area of all eligible center-sampling pixels in the window. This is the area used to normalize the bubble count and volume proxy.</dd>
+<dt>Median equivalent diameter (mm)</dt>
+<dd>Median diameter of circles with the same projected areas as the measured bubbles. A bubble with projected area <var>A</var> has equivalent diameter 2√(<var>A</var>/π).</dd>
+<dt>Median bubble area (mm²)</dt>
+<dd>Median projected area of the measured bubble shapes in the window.</dd>
+<dt>Median elongation</dt>
+<dd>Median ratio of the major to minor axis lengths of measured bubble shapes. A value of 1 indicates equal axis lengths. Larger values indicate more elongated shapes.</dd>
+<dt>Orientation from vertical (°)</dt>
+<dd>Dominant projected axis of eligible elongated bubbles, relative to the vertical axis of the image. Zero is vertical and ±90° is horizontal. Opposite directions along the same axis are equivalent.</dd>
+<dt>Orientation strength</dt>
+<dd>Agreement among the projected axes of eligible elongated bubbles, weighted by bubble area and shape anisotropy. Values near 1 indicate closely aligned axes. Values near 0 indicate little net alignment.</dd>
+<dt>Volume proxy (mm³/cm²)</dt>
+<dd>Sum of sphere volumes inferred from the bubbles’ projected areas, divided by the usable projected area. Each sphere uses the bubble’s equivalent diameter. This is an estimate based on projected shapes and an assumed sphere.</dd>
+</dl>
+
+<h3>Optical measurements</h3>
+<p>Each broadband light value is the mean of eligible wavelength-by-wavelength pixel medians in a 5 mm depth bin. RC4 computes the medians separately for bubble pixels and for the surrounding ice after excluding the dilated bubble mask. The values describe relative light response under the scanner illumination.</p>
+<dl class="parameter-list">
+<dt>Background share of bubble + ice signal (550–700 nm)</dt>
+<dd>For each eligible wavelength, divide background signal by bubble signal using positive pairs. Take the median of those ratios, <var>R</var>, and report <var>R</var>/(1 + <var>R</var>). A value of 0.5 means the median ratio is 1. Higher values indicate stronger background signal relative to bubble signal. This is a bounded contrast index.</dd>
+<dt>Visible light ratio · bubble pixels / background ice</dt>
+<dd>Visible response at bubble pixels divided by the visible response at background ice (430–700 nm). A value of 2 means the bubble-pixel response is twice the background response. The HDR tracks abbreviate this ratio as Visible B / BG.</dd>
+<dt>Visible light at background ice (relative units)</dt>
+<dd>Background-ice response over 430–700 nm. In the HDR detail, the blue Visible response curve shows this quantity.</dd>
+<dt>Visible light at bubble pixels (relative units)</dt>
+<dd>Bubble-pixel response over 430–700 nm. In the HDR detail, the orange Visible response curve shows this quantity.</dd>
+<dt>Near-IR light at background ice (relative units)</dt>
+<dd>Background-ice response over 850–960 nm.</dd>
+<dt>Near-IR light at bubble pixels (relative units)</dt>
+<dd>Bubble-pixel response over 850–960 nm.</dd>
+<dt>Red light at background ice (relative units)</dt>
+<dd>Background-ice response over 600–750 nm.</dd>
+<dt>Red light at bubble pixels (relative units)</dt>
+<dd>Bubble-pixel response over 600–750 nm.</dd>
+<dt>Background ice light ratio · near-IR / visible</dt>
+<dd>Background-ice response over 850–960 nm divided by its response over 430–700 nm. A value of 0.7 means the near-IR response is 70% of the visible response.</dd>
+</dl>
+
+<h3>HDR and tilted layers</h3>
+<dl class="parameter-list">
+<dt>Measured HDR</dt>
+<dd>Archived, tone-mapped RGB rendering of the measured scan, registered to physical depth. The viewer uses the archived tones with no additional contrast stretch. It prefers the plain HDR and can use the flagged HDR when the plain image is unavailable. Quantitative optical tracks and layer detection use linear optical measurements.</dd>
+<dt>Tilted-layer candidates · Bright and Dark</dt>
+<dd>Image features that are brighter or darker than their surroundings. Markers show the registered center depths and the HDR overlay shows the fitted traces. They are candidates for interpretation.</dd>
+<dt>Minimum layer score</dt>
+<dd>Filters saved RC4 candidates by their linear contrast score, a measure of local contrast relative to the estimated noise. Higher scores indicate stronger contrast. The same filter applies to the depth markers, HDR traces, candidate list, and layer CSV. Off shows all candidates allowed by the Layer display setting.</dd>
+<dt>Layer image angle (°)</dt>
+<dd>Angle of the fitted trace from horizontal in image pixel coordinates. Zero is horizontal, and positive angles run down toward the right. The angle describes the trace in the two-dimensional scan.</dd>
+</dl>
+</details>
+</div>
+
+</main>
+<script id="linked-data" type="application/json">@@linked-data@@</script>
+<script id="profile-data" type="application/json">@@profile-data@@</script>
+<script id="optical-data" type="application/json">@@optical-data@@</script>
+<script id="crop-data" type="application/json">@@crop-data@@</script>
+<script>
+try {
+  (() => {
+"use strict";
+
+const byId = id => document.getElementById(id);
+const sections = JSON.parse(byId("profile-data").textContent);
+const opticalRows = JSON.parse(byId("optical-data").textContent);
+const crops = JSON.parse(byId("crop-data").textContent);
+const scope = byId("scope");
+const acquisition = byId("acquisition");
+const measurement = byId("measurement");
+const plot = byId("plot");
+const ctx = plot.getContext("2d");
+
+const kinds = [
+  ["Baseline pass", "#39845d", "baseline_pass"],
+  ["Blue/NIR recovery (provisional)", "#7355a7", "blue_nir_provisional"],
+  ["Unresolved low support", "#c66a34", "unresolved_low_support"],
+  ["Section edge excluded", "#a4afac", "section_edge_excluded"],
+  ["Depth scale held", "#38434a", "depth_scale_held"],
+  ["Optical interior · 50/100", "#2676aa", "optical_interior"],
+  ["Optical edge excluded", "#a4afac", "optical_edge_excluded"],
+  ["Optical interior · 100/100 provisional", "#b05b25", "optical_provisional"],
+  ["Optical measurements unavailable", "#c66a34", "optical_unavailable"]
+];
+const measurements = [
+  [3, "Bubble density (bubbles/cm²)"],
+  [4, "Projected bubble fraction"],
+  [2, "Center support fraction"],
+  [5, "Valid bubble count"],
+  [6, "Usable projected area (cm²)"],
+  [7, "Median equivalent diameter (mm)"],
+  [8, "Median bubble area (mm²)"],
+  [9, "Median elongation"],
+  [10, "Orientation from vertical (°)"],
+  [11, "Orientation strength"],
+  [12, "Volume proxy (mm³/cm²)"]
+];
+const spectralMeasurements = [
+  [2, "Background share of bubble + ice signal (550–700 nm)", "relative_optical_index_550_700"],
+  [3, "Visible light ratio · bubble pixels / background ice", "bubble_background_visible_ratio"],
+  [4, "Visible light at background ice (relative units)", "background_visible"],
+  [5, "Visible light at bubble pixels (relative units)", "bubble_visible"],
+  [6, "Near-IR light at background ice (relative units)", "background_nir"],
+  [7, "Near-IR light at bubble pixels (relative units)", "bubble_nir"],
+  [8, "Red light at background ice (relative units)", "background_red"],
+  [9, "Red light at bubble pixels (relative units)", "bubble_red"],
+  [10, "Background ice light ratio · near-IR / visible", "background_nir_visible_ratio"]
+];
+const hasDiameter = sections.some(s => s[3].some(row => Number.isFinite(row[7])));
+const defaultBubbleFields = hasDiameter ? [3, 4, 7] : [3, 4];
+byId("diameter-note").hidden = hasDiameter;
+const defaultOpticalFields = [3, 5];
+const optionalBubbleFields = new Set();
+const optionalOpticalFields = new Set();
+const headers = [
+  "acquisition_id", "section_id", "illumination_top_bottom_pct", "depth_center_m",
+  "window_status", "center_support_fraction", "bubble_density_per_cm2",
+  "projected_bubble_fraction", "valid_bubble_count", "usable_projected_area_cm2",
+  "median_equivalent_diameter_mm", "median_bubble_area_mm2", "median_elongation",
+  "orientation_angle_deg_from_vertical", "orientation_strength", "volume_proxy_mm3_per_cm2"
+];
+const terminalRange = [306.8, 326.8];
+const fullRange = [sections[0][3][0][0], sections.at(-1)[3].at(-1)[0]];
+const lead = 67;
+const right = 18;
+const mode = byId("mode");
+const binInput = byId("bin");
+const yScale = byId("y-scale");
+const gapLines = byId("gap-lines");
+let visibleSections = [];
+let spectral = false;
+let combined = false;
+let bubbleEntries = [];
+let opticalEntries = [];
+let cursorDepth = null;
+let tracks = [];
+let rawOnly = false;
+let binSize = 0;
+let entries = [];
+let limits = [];
+let selected = -1;
+let width = 1;
+
+function terminalRow(row) {
+  return row[0] >= terminalRange[0] - 1e-8 && row[0] <= terminalRange[1] + 1e-8;
+}
+
+function depthBounds(section) {
+  const windows = section[3];
+  return [windows[0][0], windows.at(-1)[0]];
+}
+
+const depthOrdered = sections.slice().sort((a, b) => depthBounds(a)[0] - depthBounds(b)[0]);
+
+function chooseScope() {
+  const terminal = scope.value === "terminal";
+  const previous = acquisition.value;
+  acquisition.replaceChildren(new Option("All acquisitions in range", ""));
+  for (const section of depthOrdered) {
+    const [id, name, , windows] = section;
+    const span = depthBounds(section).map(depth => depth.toFixed(3)).join("–");
+    if (!terminal || windows.some(terminalRow)) acquisition.add(new Option(span + " m · " + name + " · " + id, id));
+  }
+  byId("depth-note").textContent = "";
+  if (Array.from(acquisition.options).some(option => option.value === previous)) acquisition.value = previous;
+  update();
+}
+
+function update() {
+  const terminal = scope.value === "terminal";
+  const scan = acquisition.value;
+  const matched = scan ? sections.filter(section => section[0] === scan) : sections;
+  combined = measurement.value === "combined";
+  spectral = measurement.value === "spectral" || measurement.value.startsWith("opt:");
+  byId("optical-note").hidden = !(spectral || combined);
+  byId("shallow-note").hidden = !(spectral || combined) || terminal;
+  const collect = getRows => matched.flatMap(section => getRows(section)
+    .filter(row => !terminal || terminalRow(row))
+    .map(row => ({row, section}))).sort((a, b) => a.row[0] - b.row[0]);
+  bubbleEntries = spectral ? [] : collect(section => section[3]);
+  opticalEntries = spectral || combined ? collect(section => opticalRows[section[0]]) : [];
+  entries = combined ? [...bubbleEntries, ...opticalEntries].sort((a,b) => a.row[0] - b.row[0])
+    : spectral ? opticalEntries : bubbleEntries;
+  limits = scan
+    ? (entries.length ? [entries[0].row[0], entries.at(-1).row[0]] : depthBounds(matched[0]))
+    : terminal ? terminalRange : fullRange;
+  if (limits[1] <= limits[0]) limits = [limits[0] - 0.0025, limits[1] + 0.0025];
+  const counts = kinds.map(() => 0);
+  const seen = new Set();
+  for (const {row, section} of entries) {
+    counts[row[1]]++;
+    seen.add(section[0]);
+  }
+  visibleSections = depthOrdered.filter(section => seen.has(section[0]));
+  const depth = limits.map(value => value.toFixed(3)).join("–") + " m";
+  const illumination = scan ? " · Top/bottom " + matched[0][2] + "%" : "";
+  byId("coverage").textContent = depth + " · " + seen.size + (seen.size === 1 ? " acquisition" : " acquisitions") +
+    (combined ? " · " + bubbleEntries.length.toLocaleString("en-US") + " bubble windows · " +
+      opticalEntries.length.toLocaleString("en-US") + " optical bins"
+      : " · " + entries.length.toLocaleString("en-US") + (spectral ? " optical bins" : " windows")) + illumination;
+  byId("legend").replaceChildren(...kinds.flatMap(([label, color], i) => {
+    if (counts[i] === 0) return [];
+    const item = document.createElement("li");
+    item.style.setProperty("--dot", color);
+    item.textContent = label + " · " + counts[i].toLocaleString("en-US");
+    return [item];
+  }));
+  const crop = crops[scan];
+  byId("image-panel").hidden = spectral || !scan;
+  byId("crop-figure").hidden = !crop;
+  if (crop) byId("crop").src = crop;
+  else byId("crop").removeAttribute("src");
+  byId("crop-note").textContent = scan && !crop ? "Use the HDR detail below the stack to inspect the available measured image." : "";
+  byId("csv").disabled = (spectral ? opticalEntries : bubbleEntries).length === 0;
+  byId("csv").textContent = combined ? "Download bubble CSV" : "Download raw CSV";
+  byId("optical-csv").hidden = !combined;
+  byId("optical-csv").disabled = opticalEntries.length === 0;
+  refresh();
+}
+
+function median(values) {
+  values.sort((a, b) => a - b);
+  const middle = values.length >> 1;
+  return (values[(values.length - 1) >> 1] + values[middle]) / 2;
+}
+
+function buildSummary(field, binWidth, sourceEntries) {
+  const bins = new Map();
+  for (const {row, section} of sourceEntries) {
+    if (!Number.isFinite(row[field])) continue;
+    const index = Math.floor(row[0] / binWidth + 1e-9);
+    const key = section[0] + ":" + index;
+    if (!bins.has(key)) bins.set(key, {section, index, depths: [], values: [], provisional: 0});
+    const bin = bins.get(key);
+    bin.depths.push(row[0]);
+    bin.values.push(row[field]);
+    bin.provisional += Number(row[1] === 1 || row[1] === 7);
+  }
+  return Array.from(bins.values()).filter(bin => bin.values.length >= 3).map(bin => {
+    const center = median(bin.values);
+    const mad = median(bin.values.map(value => Math.abs(value - center)));
+    return {
+      section: bin.section, index: bin.index, depth: median(bin.depths),
+      first: bin.depths[0], last: bin.depths.at(-1),
+      center, mad, n: bin.values.length, provisional: bin.provisional
+    };
+  });
+}
+
+function refresh() {
+  const selection = measurement.value;
+  const bubbleStack = combined || selection === "stack";
+  const opticalStack = combined || selection === "spectral";
+  byId("track-picker").hidden = !(bubbleStack || opticalStack);
+  byId("bubble-options").hidden = !bubbleStack;
+  byId("optical-options").hidden = !opticalStack;
+  byId("stack-rationale").hidden = !combined;
+  const bubbleFields = bubbleStack ? [...defaultBubbleFields, ...optionalBubbleFields]
+    : spectral ? [] : [Number(selection)];
+  const opticalFields = opticalStack ? [...defaultOpticalFields, ...optionalOpticalFields]
+    : spectral ? [Number(selection.slice(4))] : [];
+  const angle = bubbleFields.length === 1 && bubbleFields[0] === 10;
+  rawOnly = angle || mode.value === "raw";
+  binSize = Number(binInput.value) || (acquisition.value ? 0.1 : scope.value === "terminal" ? 0.5 : 1);
+  tracks = [
+    ...bubbleFields.map(field => makeTrack(field, false, bubbleEntries, measurements)),
+    ...opticalFields.map(field => makeTrack(field, true, opticalEntries, spectralMeasurements))
+  ];
+  const palette = ["#2676aa", "#b05b25", "#7959a4", "#287b64"];
+  for (const [index, track] of tracks.entries()) track.color = palette[index % palette.length];
+  if (combined) {
+    const count = defaultBubbleFields.length;
+    const optional = bubbleFields.length - count;
+    tracks.push(...tracks.splice(count, optional));
+  }
+  const support = tracks.findIndex(track => !track.isOptical && track.field === 2);
+  if (support >= 0 && tracks.length > 1) tracks.push(...tracks.splice(support, 1));
+  byId("bin").disabled = rawOnly;
+  byId("summary-csv").disabled = rawOnly || !tracks.some(track => track.groups.length);
+  byId("summary-note").textContent = angle && mode.value !== "raw"
+    ? "Orientation angle wraps at ±90° and is shown as raw scatter."
+    : rawOnly ? "" : binSize + " m bins per acquisition · at least 3 values per bin" +
+      (mode.value === "median" ? " · dark line = median" : " · dark line = median · shading = median ± unscaled MAD");
+  plot.style.height = (tracks.length * 185 + 125) + "px";
+  if (cursorDepth !== null && (cursorDepth < limits[0] || cursorDepth > limits[1])) cursorDepth = null;
+  selected = cursorDepth === null || !entries.length ? -1 : nearestEntry(entries, cursorDepth);
+  draw();
+}
+
+function makeTrack(field, isOptical, sourceEntries, catalog) {
+  const angle = !isOptical && field === 10;
+  const {groups, gaps} = angle ? {groups: [], gaps: []} : summarizeTrack(field, isOptical, sourceEntries);
+  return {
+    field, isOptical, sourceEntries, groups, gaps, angle,
+    label: catalog.find(item => item[0] === field)[1] + (angle ? " · raw scatter" : "")
+  };
+}
+
+function summarizeTrack(field, isOptical, sourceEntries) {
+  const points = rawOnly ? [] : buildSummary(field, binSize, sourceEntries);
+  const edges = new Map();
+  for (const point of points) {
+    const id = point.section[0];
+    if (!edges.has(id)) edges.set(id, {first: point, last: point});
+    else edges.get(id).last = point;
+  }
+  const gaps = [];
+  for (let i = 1; i < visibleSections.length; i++) {
+    const left = visibleSections[i - 1];
+    const right = visibleSections[i];
+    if (depthBounds(left)[1] >= depthBounds(right)[0] || (isOptical && left[2] !== right[2])) continue;
+    const end = edges.get(left[0])?.last;
+    const start = edges.get(right[0])?.first;
+    if (!end || !start) continue;
+    if (end.last < 18.691512727272727 && start.first > 17.906562424242424) continue;
+    gaps.push([
+      {...end, first: end.last, depth: end.last},
+      {...start, last: start.first, depth: start.first}
+    ]);
+  }
+  return {groups: groupSummaries(points), gaps};
+}
+
+function groupSummaries(points) {
+  const groups = new Map();
+  for (const point of points) {
+    const key = point.section[0];
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(point);
+  }
+  return Array.from(groups.values()).flatMap(points => {
+    const runs = [];
+    for (const point of points) {
+      const run = runs.at(-1);
+      if (!run || point.index !== run.at(-1).index + 1) runs.push([point]);
+      else run.push(point);
+    }
+    return runs;
+  });
+}
+
+function rangeFor(values, robust) {
+  values.sort((a, b) => a - b);
+  if (!robust || values.length < 12) return [values[0], values.at(-1)];
+  const quantile = fraction => {
+    const at = fraction * (values.length - 1);
+    const i = Math.floor(at);
+    return values[i] + (values[i + 1] - values[i]) * (at - i);
+  };
+  const q1 = quantile(.25);
+  const q3 = quantile(.75);
+  const distance = 3 * (q3 - q1);
+  const tolerance = Number.EPSILON * Math.max(1, Math.abs(q1), Math.abs(q3)) * 8;
+  return [values.find(value => value >= q1 - distance - tolerance),
+    values.findLast(value => value <= q3 + distance + tolerance)];
+}
+
+function verticalAxis(field, raw, groups, showBand, scale, isOptical) {
+  const points = groups.flat();
+  const values = [raw.map(({row}) => row[field]), points.map(p => p.center)];
+  if (showBand) values.push(points.map(p => p.center - p.mad), points.map(p => p.center + p.mad));
+  const ranges = values.filter(series => series.length).map(series => rangeFor(series, scale === "fit"));
+  let low = Math.min(...ranges.map(range => range[0]));
+  let high = Math.max(...ranges.map(range => range[1]));
+  if (!Number.isFinite(low)) [low, high] = [0, 1];
+  if (scale === "zero") {
+    low = Math.min(0, low);
+    high = Math.max(0, high);
+  }
+  const fraction = isOptical ? field === 2 : [2, 4, 11].includes(field);
+  const padding = high > low ? 0.05 * (high - low)
+    : high !== 0 ? 0.025 * Math.abs(high) : fraction ? 0.025 : 0.5;
+  let min = low - padding;
+  let max = high + padding;
+  if (low >= 0 && (isOptical || field !== 10)) min = Math.max(0, min);
+  if (fraction && high <= 1) max = Math.min(1, max);
+  const nominalStep = (max - min) / 5;
+  const power = Math.floor(Math.log10(nominalStep));
+  const base = 10 ** power;
+  const step = base * [1, 2, 2.5, 5, 10].find(value => value >= nominalStep / base);
+  const ticks = [];
+  for (let i = Math.ceil(min / step - 1e-10); i <= Math.floor(max / step + 1e-10); i++) {
+    ticks.push(i * step);
+  }
+  return {min, max, ticks, decimals: Math.min(14, Math.max(0, 1 - power))};
+}
+
+function draw() {
+  const hasGaps = tracks.some(track => track.gaps.length);
+  byId("gap-option").hidden = !hasGaps;
+  const showGaps = hasGaps && gapLines.checked;
+  const ratio = window.devicePixelRatio || 1;
+  width = Math.max(1, plot.clientWidth);
+  const height = Math.max(1, plot.clientHeight);
+  if (width < 100 || height < 100) return;
+  plot.width = Math.round(width * ratio);
+  plot.height = Math.round(height * ratio);
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  const chartWidth = width - lead - right;
+  const x = depth => lead + chartWidth * (depth - limits[0]) / (limits[1] - limits[0]);
+  const layerHeight = 88;
+  const trackHeight = (height - 37 - layerHeight) / tracks.length;
+  drawLayerTrack(x);
+  const tickCount = width < 500 ? 3 : 7;
+  const bandsEnabled = !rawOnly && mode.value !== "median";
+  byId("gap-key").textContent = showGaps
+    ? bandsEnabled ? "Dashed median and MAD bounds with lighter shading mark interpolated gaps"
+      : "Dashed line = interpolated median across gaps"
+    : "";
+  const readouts = [];
+  let hasOutliers = false;
+  for (const [i, track] of tracks.entries()) {
+    const {label, field, groups, gaps, isOptical, sourceEntries, angle} = track;
+    const showBand = bandsEnabled && !angle;
+    const showRaw = rawOnly || angle || mode.value === "overlay";
+    const valid = sourceEntries.filter(({row}) => Number.isFinite(row[field]));
+    const top = layerHeight + i * trackHeight + 29;
+    const floor = layerHeight + (i + 1) * trackHeight - 11;
+    const {min: yMin, max: yMax, ticks, decimals} = verticalAxis(
+      field, showRaw ? valid : [], groups, showBand, yScale.value, isOptical
+    );
+    const y = value => top + (floor - top) * (yMax - value) / (yMax - yMin);
+    ctx.font = "600 13px system-ui";
+    ctx.fillStyle = "#182a29";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, lead, top - 14);
+    ctx.font = "12px system-ui";
+    for (const value of ticks) {
+      ctx.fillStyle = "#e3ece8";
+      ctx.fillRect(lead, y(value), chartWidth, 1);
+      ctx.fillStyle = "#425953";
+      ctx.textAlign = "right";
+      ctx.fillText(Number(value.toFixed(decimals)), lead - 7, y(value));
+    }
+    for (let j = 0; j <= tickCount; j++) {
+      const depth = limits[0] + (limits[1] - limits[0]) * j / tickCount;
+      ctx.fillStyle = "#e3ece8";
+      ctx.fillRect(x(depth), top, 1, floor - top);
+      if (i === tracks.length - 1) {
+        ctx.fillStyle = "#425953";
+        ctx.textAlign = j === tickCount ? "right" : j === 0 ? "left" : "center";
+        ctx.fillText(depth.toFixed(limits[1] - limits[0] > 50 ? 1 : 3), x(depth), floor + 17);
+      }
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(lead - 1, top, chartWidth + 2, floor - top + 1);
+    ctx.clip();
+    const color = track.color;
+    if (showBand) {
+      ctx.fillStyle = color;
+      if (showGaps) {
+        ctx.globalAlpha = .105;
+        for (const gap of gaps) drawBand(gap, x, y);
+      }
+      ctx.globalAlpha = .28;
+      for (const group of groups) drawBand(group, x, y);
+    }
+    if (showRaw) {
+      const size = valid.length > 10000 ? 2 : valid.length > 1000 ? 2.5 : 3.5;
+      ctx.globalAlpha = mode.value === "overlay" && !rawOnly ? .27 : .58;
+      for (const {row} of valid) {
+        if (row[field] < yMin || row[field] > yMax) continue;
+        ctx.fillStyle = kinds[row[1]][1];
+        ctx.fillRect(x(row[0]) - size / 2, y(row[field]) - size / 2, size, size);
+      }
+    }
+    ctx.globalAlpha = .82;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = .9;
+    if (showBand) {
+      for (const spread of [-1, 1]) drawSummaryLines(groups, x, y, spread);
+      if (showGaps && gaps.length) {
+        ctx.setLineDash([3, 2]);
+        for (const spread of [-1, 1]) drawSummaryLines(gaps, x, y, spread);
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "#203738";
+    ctx.lineWidth = 1.35;
+    drawSummaryLines(groups, x, y, 0);
+    if (showGaps && gaps.length) {
+      ctx.globalAlpha = .7;
+      ctx.setLineDash([4, 3]);
+      drawSummaryLines(gaps, x, y, 0);
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+    if (cursorDepth !== null && cursorDepth >= limits[0] && cursorDepth <= limits[1]) {
+      ctx.fillStyle = "#38434a";
+      ctx.fillRect(x(cursorDepth), top, 1, floor - top);
+      if (angle || (rawOnly && selected >= 0)) {
+        const sample = combined || angle ? sourceEntries[nearestEntry(sourceEntries, cursorDepth)] : entries[selected];
+        if (sample && Math.abs(sample.row[0]-cursorDepth)<=0.003 && pickLinkedSection(cursorDepth)) {
+          const {row, section} = sample;
+          if (!combined && i === 0) readouts.push(section[0] + " · " + kinds[row[1]][0]);
+          readouts.push(label + " " + formatValue(row[field]) + (combined
+            ? " (" + row[0].toFixed(4) + " m, " + section[0] + ")" : ""));
+        }
+      } else if (!rawOnly) {
+        const point = groups.flat().reduce((best, p) =>
+          cursorDepth < p.first - 1e-8 || cursorDepth > p.last + 1e-8 ? best :
+            !best || Math.abs(p.depth - cursorDepth) < Math.abs(best.depth - cursorDepth) ? p : best, null);
+        const gap = showGaps && gaps.find(([a, b]) => a.depth < cursorDepth && cursorDepth < b.depth);
+        readouts.push(point ? label + " " + formatValue(point.center) + " ± " + formatValue(point.mad) +
+          " MAD (" + point.section[0] + ", n=" + point.n + ", " + point.provisional + " provisional)"
+          : label + (gap ? " — interpolated gap" : " — no summary at this depth"));
+      }
+    }
+    const arrows = {up: new Set(), down: new Set()};
+    const mark = (depth, value) => {
+      const side = value > yMax ? arrows.up : value < yMin ? arrows.down : null;
+      if (side) side.add(Math.round(x(depth) / 4) * 4);
+    };
+    if (showRaw) for (const {row} of valid) mark(row[0], row[field]);
+    for (const p of groups.flat()) {
+      mark(p.depth, p.center);
+      if (showBand) {
+        mark(p.depth, p.center + p.mad);
+        mark(p.depth, p.center - p.mad);
+      }
+    }
+    if (arrows.up.size || arrows.down.size) {
+      hasOutliers = true;
+      drawOutlierArrows(arrows.up, top + 1, 1, lead, width - right);
+      drawOutlierArrows(arrows.down, floor - 1, -1, lead, width - right);
+    }
+    ctx.restore();
+    if (!((showRaw && valid.length) || groups.length)) {
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#425953";
+      ctx.fillText("No values for this plot style", lead + chartWidth / 2, (top + floor) / 2);
+    }
+  }
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#425953";
+  ctx.fillText("Depth (m)", lead + chartWidth / 2, height - 9);
+  byId("scale-key").hidden = !hasOutliers;
+  renderLinkedDepth();
+  byId("point").textContent = cursorDepth === null
+    ? "Click the plot or use the arrow keys to inspect values."
+    : cursorDepth.toFixed(3) + " m · " + readouts.join(" · ");
+}
+
+function drawOutlierArrows(positions, edge, inward, minX, maxX) {
+  ctx.fillStyle = "#7c2d12";
+  for (const position of positions) {
+    const px = Math.max(minX + 4, Math.min(maxX - 4, position));
+    ctx.beginPath();
+    ctx.moveTo(px, edge);
+    ctx.lineTo(px - 4, edge + 5 * inward);
+    ctx.lineTo(px + 4, edge + 5 * inward);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(px - .7, Math.min(edge + 4 * inward, edge + 9 * inward), 1.4, 5);
+  }
+}
+
+function drawSummaryLines(groups, x, y, spread) {
+  ctx.beginPath();
+  for (const group of groups) {
+    const first = group[0];
+    const last = group.at(-1);
+    ctx.moveTo(x(first.first), y(first.center + spread * first.mad));
+    for (const p of group) ctx.lineTo(x(p.depth), y(p.center + spread * p.mad));
+    ctx.lineTo(x(last.last), y(last.center + spread * last.mad));
+  }
+  ctx.stroke();
+}
+
+function drawBand(group, x, y) {
+  const first = group[0];
+  const last = group.at(-1);
+  ctx.beginPath();
+  ctx.moveTo(x(first.first), y(first.center + first.mad));
+  for (const p of group) ctx.lineTo(x(p.depth), y(p.center + p.mad));
+  ctx.lineTo(x(last.last), y(last.center + last.mad));
+  ctx.lineTo(x(last.last), y(last.center - last.mad));
+  for (let i = group.length - 1; i >= 0; i--) {
+    const p = group[i];
+    ctx.lineTo(x(p.depth), y(p.center - p.mad));
+  }
+  ctx.lineTo(x(first.first), y(first.center - first.mad));
+  ctx.closePath();
+  ctx.fill();
+}
+
+function formatValue(value) {
+  return Number.isFinite(value) ? Number(value.toPrecision(5)) : "unavailable";
+}
+
+function choosePoint(event) {
+  const pixel = event.clientX - plot.getBoundingClientRect().left;
+  const depth = limits[0] + (limits[1] - limits[0]) *
+    Math.max(0, Math.min(1, (pixel - lead) / Math.max(1, width - lead - right)));
+  const y = event.clientY - plot.getBoundingClientRect().top;
+  if (y >= 22 && y <= 72) {
+    const dark = y >= 48;
+    const near = visibleLayerMarkers().filter(({r})=>r[2]===dark)
+      .reduce((best,item)=>!best || Math.abs(item.r[0]-depth)<Math.abs(best.r[0]-depth)?item:best,null);
+    if (near && Math.abs(near.r[0]-depth)<=5*(limits[1]-limits[0])/(width-lead-right)) {
+      setLinkedCursor(near.r[0],near.id,near.r[3]);
+      return;
+    }
+  }
+  setLinkedCursor(depth);
+}
+
+function nearestEntry(sourceEntries, depth) {
+  let low = 0;
+  let high = sourceEntries.length - 1;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (sourceEntries[mid].row[0] < depth) low = mid + 1;
+    else high = mid;
+  }
+  return low > 0 && depth - sourceEntries[low - 1].row[0] < sourceEntries[low].row[0] - depth ? low - 1 : low;
+}
+
+
+function csvCell(value) {
+  if (value === null) return "";
+  const cell = String(value);
+  return /[",\r\n]/.test(cell) ? '"' + cell.replaceAll('"', '""') + '"' : cell;
+}
+
+function goToDepth(event) {
+  event.preventDefault();
+  const value = byId("depth").value;
+  const depth = Number(value);
+  if (!value || !Number.isFinite(depth)) return;
+  const linkedMatch=pickLinkedSection(depth);
+  if (linkedMatch && !linkedSections.has(linkedMatch[0])) {
+    setLinkedCursor(depth,linkedMatch[0],null,true);
+    byId("depth-note").textContent="Selected "+linkedMatch[0]+" · provisional shallow background profile.";
+    return;
+  }
+  const covering = depthOrdered.filter(section => {
+    const [a, b] = depthBounds(section);
+    return a - 1e-8 <= depth && depth <= b + 1e-8;
+  });
+  const note = byId("depth-note");
+  if (!covering.length) {
+    note.textContent = "No acquisition covers " + depth.toFixed(3) + " m on the sampled depth grid. Plot selection retained.";
+    return;
+  }
+  const section = covering.find(s => s[0] === acquisition.value) || covering[0];
+  if (!terminalRow([depth]) && scope.value === "terminal") {
+    scope.value = "full";
+    chooseScope();
+  }
+  acquisition.value = section[0];
+  update();
+  setLinkedCursor(depth,section[0]);
+  note.textContent = "Selected " + section[0] + " at " + depth.toFixed(3) + " m." +
+    (covering.length > 1 ? " Overlap at this depth: " + covering.map(s => s[0]).join(", ") + "." : "");
+}
+
+function downloadSummary() {
+  const rows = [["acquisition_id", "section_id", "illumination_top_bottom_pct", "measurement",
+    "bin_width_m", "bin_start_m", "bin_end_m", "first_sample_m", "last_sample_m", "median_sample_depth_m",
+    "sample_count", "provisional_count", "median", "mad", "median_minus_mad", "median_plus_mad"].join(",")];
+  for (const {label, field, groups} of tracks) {
+    for (const bin of groups.flat()) {
+      rows.push([...bin.section.slice(0,3), label, binSize, +(bin.index * binSize).toFixed(8),
+        +((bin.index + 1) * binSize).toFixed(8), bin.first, bin.last, bin.depth, bin.n, bin.provisional,
+        bin.center, bin.mad, bin.center - bin.mad, bin.center + bin.mad].map(csvCell).join(","));
+    }
+  }
+  const selection = measurement.value;
+  saveCsv(rows, combined ? "combined_summary_stack" : selection === "spectral" ? "spectral_summary_stack"
+    : spectral ? "spectral_summary_" + spectralMeasurements.find(item => "opt:" + item[0] === selection)[2]
+    : "summary_" + (selection === "stack" ? "stack" : "field_" + selection));
+}
+
+function downloadCsv(isOptical) {
+  const columns = isOptical ? [...headers.slice(0, 5), ...spectralMeasurements.map(item => item[2])] : headers;
+  const rows = [columns.join(",")];
+  for (const {row, section} of (isOptical ? opticalEntries : bubbleEntries)) {
+    rows.push([...section.slice(0, 3), row[0], kinds[row[1]][2], ...row.slice(2)].map(csvCell).join(","));
+  }
+  saveCsv(rows, isOptical ? "spectral_raw" : "");
+}
+
+function saveCsv(rows, suffix = "") {
+  const blob = new Blob([rows.join("\r\n") + "\r\n"], {type: "text/csv;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "ALHIC2501_RC4_v15_" + (acquisition.value || "") +
+    (acquisition.value ? "_" : "") + scope.value + (suffix ? "_" + suffix : "") + ".csv";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function installOptionalTracks(id, catalog, defaults, chosen) {
+  const options = catalog.filter(([field]) => !defaults.includes(field)).map(([field, title]) => {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = field;
+    input.addEventListener("change", () => {
+      if (input.checked) chosen.add(field);
+      else chosen.delete(field);
+      refresh();
+    });
+    const label = document.createElement("label");
+    const name = document.createElement("span");
+    name.textContent = title + (id === "bubble-options" && field === 10 ? " (raw)" : "");
+    label.replaceChildren(input, name);
+    return label;
+  });
+  byId(id).replaceChildren(...options);
+}
+
+const linked = JSON.parse(byId("linked-data").textContent);
+const linkedDetail = byId("linked-detail");
+const linkedFilter = byId("linked-filter");
+const linkedScore = byId("linked-score");
+const linkedSpan = byId("linked-span");
+const linkedSlider = byId("linked-slider");
+const linkedTraces = byId("linked-traces");
+const linkedImages = new Map();
+const backgroundImages = new Map();
+const backgrounds = linked.backgrounds || {};
+const hdrFiles = byId("linked-hdr-files");
+const hdrStatus = byId("linked-hdr-status");
+const importedHDR = new Map();
+const hdrSizes = new Set(Object.values(linked.assets).map(r=>r[2]));
+const linkedSections = new Map(sections.map(s => [s[0],s]));
+const linkedGeometry = Object.entries(linked.geometry).sort((a,b)=>a[1][1]-b[1][1]);
+const allLayerMarkers = Object.entries(linked.layers).flatMap(([id,records])=>records.map(r=>({id,r}))).sort((a,b)=>a.r[0]-b.r[0]);
+linkedScore.max = allLayerMarkers.reduce((max,{r})=>Math.max(max,Math.ceil(r[10])),1);
+linkedScore.disabled = !allLayerMarkers.length;
+let minimumLayerScore = 0;
+const layerColors = ["#b16a13","#25638c"];
+let preferredLinkedId = null;
+let selectedLayerId = null;
+let linkedView = null;
+let layerButtonKey = null;
+
+function pickLinkedSection(depth) {
+  const covering = linkedGeometry.filter(([,g])=>g[1]-1e-8 <= depth && depth <= g[2]+1e-8);
+  return covering.find(([id])=>id===preferredLinkedId)
+    || covering.find(([id])=>id===acquisition.value) || covering[0];
+}
+
+function setLinkedCursor(depth, id=null, layer=null, fromOverview=false) {
+  if (!Number.isFinite(depth)) return;
+  preferredLinkedId=id;
+  selectedLayerId=layer;
+  if (fromOverview) {
+    if (!terminalRow([depth]) && scope.value==="terminal") {
+      scope.value="full";
+      chooseScope();
+    }
+    if (acquisition.value && (id?acquisition.value!==id:depth<limits[0]||depth>limits[1])) {
+      acquisition.value="";
+      update();
+    }
+  }
+  cursorDepth=depth;
+  selected=entries.length?nearestEntry(entries,depth):-1;
+  draw();
+}
+
+function allowedLayer(r) {
+  if (r[10] < minimumLayerScore) return false;
+  return linkedFilter.value==="strong"?r[5]==="strong_linear"
+    : linkedFilter.value==="unflagged"?r[4]==="coherent_candidate_not_geological_confirmation":true;
+}
+
+function visibleLayerMarkers() {
+  const scan = acquisition.value;
+  return allLayerMarkers.filter(({id,r})=>(!scan || scan===id) &&
+    r[0]>=limits[0] && r[0]<=limits[1] && allowedLayer(r));
+}
+
+function drawLayerTrack(x) {
+  const markers=visibleLayerMarkers();
+  ctx.font="600 13px system-ui";
+  ctx.fillStyle="#233c36";
+  ctx.textAlign="left";
+  ctx.textBaseline="middle";
+  ctx.fillText("Tilted-layer candidates",lead,12);
+  ctx.font="12px system-ui";
+  for (const [i,color] of layerColors.entries()) {
+    const y=24+i*24;
+    ctx.fillStyle="#233c36";
+    ctx.textAlign="right";
+    ctx.fillText(i?"Dark":"Bright",lead-7,y+9);
+    ctx.fillStyle="#edf3f0";
+    ctx.fillRect(lead,y,width-lead-right,18);
+    ctx.fillStyle=color;
+    ctx.globalAlpha=.55;
+    for (const {id,r} of markers) if (Number(r[2])===i) {
+      const active=id===preferredLinkedId && r[3]===selectedLayerId;
+      ctx.globalAlpha=active?1:.55;
+      ctx.fillRect(Math.min(width-right-1,x(r[0])),y,active?3:1.5,18);
+    }
+    ctx.globalAlpha=1;
+  }
+  if (cursorDepth!==null && cursorDepth>=limits[0] && cursorDepth<=limits[1]) {
+    ctx.fillStyle="#38434a";
+    ctx.fillRect(x(cursorDepth),20,1,50);
+  }
+  byId("linked-overview-note").textContent=markers.length.toLocaleString("en-US")+
+    " image-based candidates in this depth range. Click a mark to inspect its trace.";
+}
+
+function validProfileValues(rows, index, lo, hi) {
+  return rows.filter(r=>r[0]>=lo&&r[0]<=hi&&Number.isFinite(r[index]));
+}
+
+function linkedTracks(id) {
+  const s=linkedSections.get(id);
+  if (!s) {
+    return [["Background visible","relative",linked.shallow[id],[1],["#3464a0"]],
+      ["Background red","relative",linked.shallow[id],[2],["#aa482b"]],
+      ["Background NIR","relative",linked.shallow[id],[3],["#0a785e"]]];
+  }
+  const optical=opticalRows[id];
+  return [["Bubble density","bubbles/cm²",s[3],[3],["#287b64"]],
+    ["Bubble fraction","fraction",s[3],[4],["#7959a4"]],
+    ["Bubble diameter","mm",s[3],[7],["#287b64"]],
+    ["Visible response","relative",optical,[4,5],["#25638c","#b46a22"]],
+    ["Visible B / BG","ratio",optical,[3],["#7959a4"]]];
+}
+
+function getLinkedImage(id) {
+  if (!linked.images[id]) return null;
+  if (!linkedImages.has(id)) {
+    const image = new Image();
+    linkedImages.set(id,image);
+    image.onload=()=>{if (linkedView?.id===id) drawLinkedSection(id,linked.geometry[id]);};
+    image.src=linked.images[id][0];
+  }
+  return linkedImages.get(id);
+}
+
+function getBackgroundImage(id) {
+  if (!backgrounds[id]) return null;
+  if (!backgroundImages.has(id)) {
+    const image=new Image();
+    backgroundImages.set(id,image);
+    image.onload=()=>{if (linkedView?.id===id) drawLinkedSection(id,linked.geometry[id]);};
+    image.onerror=()=>{if (linkedView?.id===id) drawLinkedSection(id,linked.geometry[id]);};
+    image.src=backgrounds[id][0];
+  }
+  return backgroundImages.get(id);
+}
+
+// Display-only enhancement of the archived 8-bit Telea preview.
+function quantile(a,q) {
+  const stride=Math.max(1,Math.floor(a.length/50000));
+  const v=[];for(let i=0;i<a.length;i+=stride)v.push(a[i]);
+  v.sort((x,y)=>x-y);
+  return v[Math.floor(q*(v.length-1))];
+}
+function boxAxis(a,w,h,r,vertical) {
+  const out=new Float32Array(a.length), n=vertical?h:w, lines=vertical?w:h;
+  r=Math.min(Math.max(0,r),n-1);
+  const idx=(l,i)=>vertical?i*w+l:l*w+i;
+  for(let l=0;l<lines;l++){
+    let sum=0;
+    for(let i=0;i<=r;i++)sum+=a[idx(l,i)];
+    for(let i=0;i<n;i++){
+      const lo=Math.max(0,i-r),hi=Math.min(n-1,i+r);
+      out[idx(l,i)]=sum/(hi-lo+1);
+      if(i-r>=0)sum-=a[idx(l,i-r)];
+      if(i+r+1<n)sum+=a[idx(l,i+r+1)];
+    }
+  }
+  return out;
+}
+function enhanceValues(a,w,h,depthMm,nativeW,mode,gamma) {
+  let signal=a;
+  if(mode==="layers"){
+    const ry=Math.max(1,Math.round(h/depthMm*0.75));
+    const rx=Math.max(1,Math.round(w/(nativeW*0.1)*2.5));
+    signal=boxAxis(boxAxis(a,w,h,rx,false),w,h,ry,true);
+    const trend=boxAxis(signal,w,h,Math.max(1,Math.round(h/depthMm*30)),true);
+    signal=signal.map((v,i)=>v-trend[i]);
+    // Opposite polarities use the very same contrast scale.
+    const scale=Math.max(1,quantile(signal.map(Math.abs),.97));
+    return signal.map(v=>Math.round(127.5+127.5*Math.max(-1,Math.min(1,v/scale))));
+  }
+  const lo=quantile(signal,.02), hi=quantile(signal,.98);
+  if(hi<=lo)return a;
+  return signal.map(v=>Math.round(255*Math.pow(Math.max(0,Math.min(1,(v-lo)/(hi-lo))),gamma)));
+}
+let backgroundEnhancedCache=null;
+function displayedBackground(id,g,image) {
+  const mode=byId("background-mode").value, gamma=Number(byId("background-gamma").value);
+  if(mode==="original")return image;
+  const key=[id,mode,gamma].join(":");
+  if(backgroundEnhancedCache?.key===key)return backgroundEnhancedCache.canvas;
+  const canvas=document.createElement("canvas");
+  canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+  const c=canvas.getContext("2d",{willReadFrequently:true});
+  c.drawImage(image,0,0);
+  const data=c.getImageData(0,0,canvas.width,canvas.height);
+  const a=new Float32Array(canvas.width*canvas.height);
+  for(let i=0;i<a.length;i++)a[i]=data.data[i*4];
+  const enhanced=enhanceValues(a,canvas.width,canvas.height,(g[2]-g[1])*1000,g[3],mode,gamma);
+  for(let i=0;i<a.length;i++)data.data[i*4]=data.data[i*4+1]=data.data[i*4+2]=enhanced[i];
+  c.putImageData(data,0,0);
+  backgroundEnhancedCache={key,canvas};
+  return canvas;
+}
+for(const control of ["background-mode","background-gamma"]){
+  byId(control).addEventListener("change",()=>{
+    byId("background-gamma").disabled=byId("background-mode").value!=="stretch";
+    if(linkedView)drawLinkedSection(linkedView.id,linked.geometry[linkedView.id]);
+  });
+}
+
+function linkedPath(c,x0,y0,x1,y1) {
+  c.beginPath();c.moveTo(x0,y0);c.lineTo(x1,y1);c.stroke();
+}
+
+function drawLinkedSection(id,g) {
+  const w=linkedDetail.clientWidth;
+  if (w<100) return;
+  const [,start,stop,nativeW,nativeH]=g;
+  const narrow=w<630;
+  const imageLeft=54, imageWidth=Math.min(200,Math.max(76,w*.135));
+  const backgroundLeft=imageLeft+imageWidth+10;
+  const plotStart=backgroundLeft+imageWidth+12;
+  const span=linkedSpan.value==="full"?stop-start:Math.min(Number(linkedSpan.value)||.25,stop-start);
+  const lo=Math.max(start,Math.min(stop-span,cursorDepth-span/2));
+  const hi=Math.min(stop,lo+span);
+  const image=getLinkedImage(id);
+  const hasImage=Boolean(image?.complete && image.naturalWidth);
+  const sourceWidth=hasImage?image.naturalWidth:nativeW;
+  const sourceHeight=hasImage?image.naturalHeight:nativeH;
+  const firstRow=(lo-start)/(stop-start)*sourceHeight;
+  const lastRow=(hi-start)/(stop-start)*sourceHeight;
+  // Use one pixel scale in both directions. Tracks and layer traces share this depth transform.
+  const imageHeight=(hi-lo)/(stop-start)*nativeH*imageWidth/nativeW;
+  const t=57, b=t+imageHeight, h=Math.ceil(b+22);
+  const y=z=>t+(z-lo)/(hi-lo)*imageHeight;
+  linkedView={id,lo,hi,t,b};
+  const pixelRatio=window.devicePixelRatio||1;
+  linkedDetail.style.height=h+"px";
+  linkedDetail.width=Math.round(w*pixelRatio);
+  linkedDetail.height=Math.round(h*pixelRatio);
+  const c=linkedDetail.getContext("2d");
+  c.setTransform(pixelRatio,0,0,pixelRatio,0,0);
+  c.font="12px system-ui";
+  const tracks=linkedTracks(id);
+  const tw=(w-plotStart-8)/tracks.length;
+  c.fillStyle="#e9efed";
+  c.fillRect(imageLeft,t,imageWidth,b-t);
+  c.fillStyle="#213b34";
+  c.fillText("Depth (m)",0,32);
+  c.fillText("HDR",imageLeft,19,imageWidth);
+  c.fillText(hasImage?"Measured":image&&!image.complete?"Loading…":"Unavailable",imageLeft,36,imageWidth);
+  if (hasImage) {
+    c.drawImage(image,0,firstRow,sourceWidth,lastRow-firstRow,imageLeft,t,imageWidth,imageHeight);
+  }
+  const background=getBackgroundImage(id);
+  const hasBackground=Boolean(background?.complete && background.naturalWidth);
+  c.fillStyle="#e9efed";c.fillRect(backgroundLeft,t,imageWidth,imageHeight);
+  c.fillStyle="#213b34";c.fillText("Background",backgroundLeft,19,imageWidth);
+  c.fillText(hasBackground?"Telea":background&&!background.complete?"Loading…":"Unavailable",backgroundLeft,36,imageWidth);
+  if (hasBackground) {
+    const y0=(lo-start)/(stop-start)*background.naturalHeight;
+    const y1=(hi-start)/(stop-start)*background.naturalHeight;
+    const display=displayedBackground(id,g,background);
+    c.drawImage(display,0,y0,background.naturalWidth,y1-y0,backgroundLeft,t,imageWidth,imageHeight);
+  }
+  const depthTicks=Math.max(1,Math.min(20,Math.floor(imageHeight/42)));
+  for (let k=0;k<=depthTicks;k++) {
+    const z=lo+k*(hi-lo)/depthTicks;
+    c.strokeStyle="#d1ddda";linkedPath(c,plotStart,y(z),w-8,y(z));
+    c.fillStyle="#35504a";c.fillText(z.toFixed(3),0,y(z)+4);
+  }
+  for (const [j,[title,units,rows,fields,colors]] of tracks.entries()) {
+    const x0=plotStart+j*tw+5, x1=x0+tw-12;
+    c.fillStyle="#213b34";
+    c.fillText(narrow?(linkedSections.has(id)?["Density","Frac.","Size","Visible","B/BG"][j]:["Visible","Red","NIR"][j]):title,x0,19,Math.max(24,tw-3));
+    c.fillText(units,x0,36,Math.max(24,tw-3));
+    const vals=fields.flatMap(f=>validProfileValues(rows,f,lo,hi).map(r=>r[f]));
+    if (!vals.length) {c.fillText("No data",x0,t+19,Math.max(23,tw-4));continue;}
+    let a=Math.min(...vals), upper=Math.max(...vals);
+    if (a===upper) {a-=Math.max(.001,Math.abs(a)*.05);upper+=Math.max(.001,Math.abs(upper)*.05);}
+    c.fillStyle="#506863";c.fillText(String(formatValue(a)),x0,h-4,Math.max(22,tw*.43));
+    c.textAlign="right";c.fillText(String(formatValue(upper)),x1,h-4,Math.max(22,tw*.43));c.textAlign="left";
+    const x=v=>x0+(x1-x0)*(v-a)/(upper-a);
+    fields.forEach((field,i)=>{
+      c.strokeStyle=colors[i];c.fillStyle=colors[i];c.lineWidth=1.35;
+      let previous=null;
+      for (const r of rows) {
+        if (r[0]<lo) continue;
+        if (r[0]>hi) break;
+        if (!Number.isFinite(r[field])) {previous=null;continue;}
+        if (previous && r[0]-previous[0]<.008)
+          linkedPath(c,x(previous[field]),y(previous[0]),x(r[field]),y(r[0]));
+        else c.fillRect(x(r[field]),y(r[0]),2,2);
+        previous=r;
+      }
+    });
+  }
+  if (linkedTraces.checked) {
+    c.save();c.beginPath();c.rect(imageLeft,t,imageWidth,b-t);c.clip();
+    for (const r of (linked.layers[id]||[]).filter(allowedLayer)) {
+      const [, ,dark,candidate,,,x0,x1,y0,y1]=r;
+      const d0=start+(stop-start)*y0/nativeH,d1=start+(stop-start)*y1/nativeH;
+      if (Math.max(d0,d1)<lo || Math.min(d0,d1)>hi) continue;
+      c.strokeStyle=hasImage?(dark?"#4ce1ff":"#ffce54"):(dark?"#25638c":"#b16a13");
+      c.lineWidth=candidate===selectedLayerId?3:1.2;
+      linkedPath(c,imageLeft+x0/nativeW*imageWidth,y(d0),imageLeft+x1/nativeW*imageWidth,y(d1));
+    }
+    c.restore();
+  }
+  c.strokeStyle="#243c35";c.lineWidth=1.4;
+  linkedPath(c,imageLeft,y(cursorDepth),w-8,y(cursorDepth));
+}
+
+function renderLinkedDepth() {
+  const match=cursorDepth===null?null:pickLinkedSection(cursorDepth);
+  const [id,g]=match||[];
+  linkedDetail.hidden=!match;
+  const excerpt=byId("linked-excerpt");
+  const thumb=byId("linked-excerpt-img");
+  const excerptUri=id && !linked.images[id] ? crops[id] : null;
+  excerpt.hidden=!excerptUri;
+  if (excerptUri) {
+    if (thumb.getAttribute("src")!==excerptUri) thumb.src=excerptUri;
+  } else {
+    excerpt.open=false;
+    thumb.removeAttribute("src");
+  }
+  byId("linked-controls").hidden=!match;
+  if (!match) {
+    linkedView=null;layerButtonKey=null;
+    byId("linked-list").replaceChildren();
+    byId("linked-readout").textContent="";
+    byId("linked-selection").textContent=cursorDepth===null?
+      "Select a depth in the profile stack to inspect the matching section.":
+      cursorDepth.toFixed(3)+" m · No section with released depth registration covers the cursor.";
+    return;
+  }
+  linkedSlider.min=g[1];linkedSlider.max=g[2];linkedSlider.value=cursorDepth;
+  byId("linked-section").disabled=!linkedSections.has(id);
+  const source=linked.images[id]?.[1]||"Registered HDR unavailable for this section";
+  byId("linked-selection").textContent=g[0]+" · "+id+" · "+cursorDepth.toFixed(3)+" m · "+source+" · "+(backgrounds[id]?.[1]||"Registered background unavailable");
+  drawLinkedSection(id,g);
+  const records=(linked.layers[id]||[]).filter(allowedLayer);
+  const inView=records.filter(r=>r[0]>=linkedView?.lo&&r[0]<=linkedView?.hi);
+  byId("linked-readout").textContent=records.length+" layer candidates in section · "+inView.length+
+    " in current depth span. "+(linkedSections.has(id)?
+      "Visible response: blue = background ice, orange = bubbles. "+(linked.images[id]?
+        "HDR traces: cyan = dark, gold = bright.":"Layer coordinates: blue = dark, amber = bright.") :
+      "Background ice measurements only. Quantitative bubble measurements held.");
+  const key=id+":"+inView.map(r=>r[3]).join(",")+":"+selectedLayerId;
+  if (layerButtonKey!==key) {
+    layerButtonKey=key;
+    byId("linked-list").replaceChildren(...inView.map(r=>{
+      const button=document.createElement("button");
+      button.type="button";button.setAttribute("aria-pressed",String(r[3]===selectedLayerId));
+      button.textContent=r[3]+" · "+r[0].toFixed(3)+" m · "+r[1].toFixed(1)+"° · score "+r[10].toFixed(2);
+      button.addEventListener("click",()=>setLinkedCursor(r[0],id,r[3],true));
+      return button;
+    }));
+  }
+}
+
+hdrFiles.addEventListener("change",async()=>{
+  const files=Array.from(hdrFiles.files||[]);
+  if (!files.length) return;
+  if (!globalThis.crypto?.subtle) {
+    hdrStatus.textContent="Open this HTML directly in a current browser to verify local HDR files.";
+    return;
+  }
+  hdrFiles.disabled=true;
+  let loaded=0, skipped=0;
+  try {
+    for (const file of files) {
+      if (!hdrSizes.has(file.size)) {skipped++;continue;}
+      try {
+        const bytes=await file.arrayBuffer();
+        const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),
+          b=>b.toString(16).padStart(2,"0")).join("");
+        const entry=linked.assets[hash];
+        if (!entry) {skipped++;continue;}
+        const [id,kind]=entry;
+        const previous=importedHDR.get(id);
+        if (previous?.kind==="HDR.png" && kind!=="HDR.png") {skipped++;continue;}
+        if (previous) URL.revokeObjectURL(previous.url);
+        const url=URL.createObjectURL(file);
+        importedHDR.set(id,{url,kind});
+        linkedImages.delete(id);
+        linked.images[id]=[url,kind==="HDR.png"?
+          "Measured full-segment HDR · v13 archive verified":
+          "Measured full-segment HDR · v13 archive verified · baked-in saturation flags"];
+        loaded++;
+      } catch (error) {skipped++;console.warn("Could not load archived HDR",file.name,error);}
+    }
+    hdrStatus.textContent=loaded+" verified HDR files loaded · "+skipped+" skipped.";
+    renderLinkedDepth();
+  } finally {
+    hdrFiles.value="";
+    hdrFiles.disabled=false;
+  }
+});
+
+linkedDetail.addEventListener("click",e=>{
+  if (!linkedView) return;
+  const {id,lo,hi,t,b}=linkedView;
+  const y=e.clientY-linkedDetail.getBoundingClientRect().top;
+  setLinkedCursor(lo+(hi-lo)*Math.max(0,Math.min(1,(y-t)/(b-t))),id);
+});
+linkedDetail.addEventListener("keydown",e=>{
+  if (!linkedView||!["ArrowUp","ArrowDown"].includes(e.key)) return;
+  e.preventDefault();
+  const id=linkedView.id, [,lo,hi]=linked.geometry[id];
+  setLinkedCursor(Math.max(lo,Math.min(hi,cursorDepth+(e.key==="ArrowUp"?-.005:.005))),id);
+});
+linkedSlider.addEventListener("input",()=>{if(linkedView)setLinkedCursor(Number(linkedSlider.value),linkedView.id);});
+linkedFilter.addEventListener("change",draw);
+linkedScore.addEventListener("input",()=>{
+  minimumLayerScore=Number(linkedScore.value);
+  byId("linked-score-readout").textContent=minimumLayerScore ? minimumLayerScore.toFixed(1) : "Off";
+  draw();
+});
+for (const input of [linkedSpan,linkedTraces])
+  input.addEventListener("change",renderLinkedDepth);
+byId("linked-section").addEventListener("click",()=>{
+  if (!linkedView||!linkedSections.has(linkedView.id)) return;
+  const id=linkedView.id, depth=cursorDepth;
+  if (scope.value==="terminal"&&!terminalRow([depth])) {scope.value="full";chooseScope();}
+  acquisition.value=id;measurement.value="combined";update();setLinkedCursor(depth,id,selectedLayerId);
+  byId("profile-title").scrollIntoView();
+});
+byId("linked-download").addEventListener("click",()=>{
+  const rows=["acquisition_id,section_id,depth_center_m,image_angle_deg,polarity,candidate_id,review_status,detection_route,x0_px,x1_px,y0_px,y1_px,score"];
+  for(const {id,r} of visibleLayerMarkers())
+    rows.push([id,linked.geometry[id][0],r[0],r[1],r[2]?"dark_band":"bright_seam_or_band",...r.slice(3)].map(csvCell).join(","));
+  saveCsv(rows,"layer_candidates");
+});
+
+installOptionalTracks("bubble-options", measurements, defaultBubbleFields, optionalBubbleFields);
+installOptionalTracks("optical-options", spectralMeasurements, defaultOpticalFields, optionalOpticalFields);
+for (const [index, name] of measurements) measurement.add(new Option(name, index));
+for (const [index, name] of spectralMeasurements) measurement.add(new Option("Spectral · " + name, "opt:" + index));
+scope.addEventListener("change", chooseScope);
+acquisition.addEventListener("change", () => {
+  byId("depth-note").textContent = "";
+  update();
+});
+measurement.addEventListener("change", update);
+mode.addEventListener("change", refresh);
+yScale.addEventListener("change", draw);
+gapLines.addEventListener("change", draw);
+binInput.addEventListener("change", refresh);
+byId("depth-form").addEventListener("submit", goToDepth);
+byId("summary-csv").addEventListener("click", downloadSummary);
+byId("csv").addEventListener("click", () => downloadCsv(spectral));
+byId("optical-csv").addEventListener("click", () => downloadCsv(true));
+plot.addEventListener("click", choosePoint);
+plot.addEventListener("keydown", event => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  const direction = event.key === "ArrowRight" ? 1 : -1;
+  let nextDepth;
+  if (rawOnly) {
+    if (!entries.length) return;
+    nextDepth = entries[Math.max(0, Math.min(entries.length - 1, selected + direction))].row[0];
+  } else {
+    const depths = Array.from(new Set(tracks.flatMap(track => track.groups.flat().map(p => p.depth)))).sort((a,b) => a-b);
+    if (!depths.length) return;
+    nextDepth = direction > 0 ? depths.find(depth => depth > (cursorDepth ?? -Infinity)) ?? depths.at(-1)
+      : depths.findLast(depth => depth < (cursorDepth ?? Infinity)) ?? depths[0];
+  }
+  setLinkedCursor(nextDepth);
+});
+byId("interactive").hidden = false;
+if (!sections.some(section => section[3].some(terminalRow))) scope.value="full";
+chooseScope();
+const firstHDR=linkedGeometry.find(([id,g])=>linked.images[id] &&
+  (scope.value!=="terminal"||g[2]>=terminalRange[0]&&g[1]<=terminalRange[1]));
+if (firstHDR) {
+  const [id,g]=firstHDR;
+  const a=scope.value==="terminal"?Math.max(g[1],terminalRange[0]):g[1];
+  const b=scope.value==="terminal"?Math.min(g[2],terminalRange[1]):g[2];
+  setLinkedCursor((a+b)/2,id);
+}
+if (typeof ResizeObserver === "function") new ResizeObserver(draw).observe(plot);
+else window.addEventListener("resize", draw);
+byId("fallback").hidden = true;
+
+  })();
+} catch (error) {
+  document.getElementById("interactive").hidden = true;
+  document.getElementById("fallback").hidden = false;
+  document.getElementById("startup-error").hidden = false;
+  console.error("Could not initialize ice-core viewer", error);
+}
+</script>
+</body></html>

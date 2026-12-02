@@ -1,0 +1,17 @@
+{
+  "well_id": "ALHIC-2601",
+  "metadata": "/absolute/path/to/metadata.csv",
+  "hsi_root": "/absolute/path/to/scans",
+  "output_root": "/absolute/path/to/new_run",
+  "pixel_size_um": 100,
+  "workers": 12,
+  "selection": {},
+  "calibration": {
+    "standards": "/absolute/path/to/well_specific_common_gain.csv",
+    "coefficients_dir": "/absolute/path/to/verified/per_scan_coefficients",
+    "noise_params": "/absolute/path/to/measured_reference_window.json",
+    "native_config": "/absolute/path/to/validated_detector_shape_profile_template.json"
+  },
+  "roi_mode": "auto_fallback",
+  "depth_registration": "strict"
+}
