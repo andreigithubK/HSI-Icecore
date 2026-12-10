@@ -1,25 +1,14 @@
-# Independent Python environment / bundled v13 source gate
+# Clean installation — RC4 r7.2 (Linux / WSL)
 
-The original v13 archive contains the RC3 native engine and study-specific calibration/metadata CSVs. All 78 archive-manifest entries verify; its parallel.py hash matches the successful Jetstream preflight. This is a PRIVATE staging package, not a public Git repository. The v13 subtree is ignored by Git until source/data redistribution is reviewed. No original upstream files were edited.
+Git and Python 3.12 with venv support are required. The reference environment was CPython 3.12.13 on Jetstream. 
 
-The successful Jetstream environment used CPython 3.12.13 and the 27 exact package versions in requirements-jetstream.txt. This is an observed freeze, not a hash-locked cross-platform dependency resolution. The source tests on the preparation host used a different interpreter and dependency inventory; the pinned fresh installation and relocated v13 measured profile regression subsequently passed on Jetstream (console evidence).
-
-## Jetstream first independent environment test
-
-From the private r7 directory, run:
 ```bash
-source ../ICE_RC4_portable_20261130/replay.env
-export RC4_BASE_PYTHON="$(readlink -f "$RC4_PYTHON")"
+git clone https://github.com/andreigithubK/HSI-Icecore.git
+cd HSI-Icecore
 bash tools/install_venv.sh
-export RC4_PYTHON="$PWD/.venv/bin/python"
-export RC4_V13_CODE="$PWD/upstream/v13_fullwell"
-export RC3_CODE_ROOT="$RC4_V13_CODE/engine"
-export RC4_ONE_OUT="$(dirname "$RC4_V13_RUN")/portable_clean_HSIUM-2010_$(date +%Y%m%d_%H%M%S)"
-bash tools/one_section.sh
-bash tools/one_section.sh --execute
-cat "$RC4_ONE_OUT/native_regression.json"
+.venv/bin/python examples/00_metadata_demo.py --output "$(mktemp -d)/demo"
 ```
 
-This reuses only the standalone CPython executable, not the original site-packages. The adapter checks every frozen source hash and permits a relocated source copy. It compares the bundled noise parameters with the original archived path before using the bundled copy. The original noise file and archived configuration must still be accessible for this first test. It uses the original measured ENVI mount and archived v13 run; it will not rewrite paths or archived inputs. The separately validated portable v15 adapter replaces archived interpreter references and verifies the relocated v13 source; see JETSTREAM_R6.md.
+The installer refuses to overwrite an existing environment, installs pinned dependencies and runs source tests. Historical tests may explicitly skip when their restricted files are unavailable. Source-only PASS and the synthetic geometry demo do not establish measured acceptance.
 
-On WSL/Linux use a separate CPython 3.12.13 installation and mount equivalent archived inputs. Full relocation of archived config, raw HSI plan and noise provenance remains a separate gate. No Conda or container is needed.
+**The Standard viewer is the default; use `--scientific` only to request the high-quality HTML with CSV controls.** Follow the [complete independent user guide](QUICKSTART_R72.md) for actual metadata, calibration, single-section science, ALHIC-2501 batch processing and viewer generation. Full-well processing on other cores is not yet validated; read the [release record](RELEASE_R72.md).

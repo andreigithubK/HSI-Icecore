@@ -4,6 +4,7 @@ import math
 import re
 from collections import Counter
 from pathlib import Path
+from rc4_general.metadata_aliases import normalize_markers
 
 def number(value, name):
     try: value=float(value)
@@ -25,10 +26,10 @@ def vector(value,n,name):
 def load_metadata(path):
     path=Path(path)
     if path.suffix.lower()==".csv":
-        with path.open(newline="",encoding="utf-8-sig") as f:return list(csv.DictReader(f))
+        with path.open(newline="",encoding="utf-8-sig") as f:return [normalize_markers(r) for r in csv.DictReader(f)]
     if path.suffix.lower() in (".xlsx",".ods"):
         import pandas as pd
-        return pd.read_excel(path,dtype=str).fillna("").to_dict("records")
+        return [normalize_markers(r) for r in pd.read_excel(path,dtype=str).fillna("").to_dict("records")]
     raise ValueError("Metadata must be CSV, XLSX or ODS")
 
 def geometry(row):
@@ -131,5 +132,7 @@ def prepare(rows,well_id,hsi_root,selection=None,verify_headers=True,roi_mode="a
             r.update(status="HOLD",reason="Multiple eligible top+bottom acquisitions; explicit selection required")
     for section,did in selection.items():
         if not any(r.get("Tube_Section")==section and r.get("DataID")==did and r["status"] in (*eligible,"AUTO_ROI_REQUIRED","AUTO_ROI_REVIEW") for r in plan):
-            raise ValueError(f"Explicit selection not eligible: {section} / {did}")
+            matches=[r for r in plan if r.get("Tube_Section")==section and r.get("DataID")==did]
+            reason="; ".join(str(r.get("reason") or r.get("status")) for r in matches) or "No matching acquisition"
+            raise ValueError(f"Explicit selection not eligible: {section} / {did}: {reason}")
     return plan

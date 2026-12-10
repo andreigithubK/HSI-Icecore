@@ -1,34 +1,41 @@
-# Multi-well onboarding and automatic ROI review
+# Onboarding a different ice core
 
-The frozen ALHIC-2501 benchmark is separate from the new general-well metadata planner. This revision implements well selection, CSV/XLSX/ODS ingestion, strict geometry, explicit acquisition disambiguation, and the original RC3 automatic AOI detector. It does not yet execute a new-well science pipeline end-to-end: well-specific calibration, recovery routing and general viewer aggregation need measured validation.
+The metadata planner, raw inspection, calibration audit and independent single-section runner accept user-provided inputs. They were exercised on ALHIC-2501; scientific transfer to other cores and scanner geometries requires independent validation. The full-well science adapter has ALHIC-2501-specific regime definitions and 100 µm transverse pitch and is not a generic new-core batch runner.
 
-Copy configs/well.example.json to a private well.json, set well_id, metadata, hsi_root and a fresh output_root. The scanner directory layout is hsi_root/DirName/capture/DirName.hdr and matching DARKREF_DirName.hdr, with their ENVI binaries. Metadata columns: CoreID, CoreDir (optional; defaults to CoreID), DataID, Tube_Section, DirName, TopLight, BottomLight, Exposure, FrameRate, TopDepth, BottomDepth, PxDimensions (row0,row1,col0,col1), RC4_physical_y0/1 or Ytop_X/Ybottom_X (explicit Y,X pair). Depth in meters. Only top+bottom science scans are selected; duplicate eligible sections HOLD absent an explicit selection mapping. Malformed manual ROIs HOLD rather than silently switch algorithms.
+## Metadata schema
 
-ROI modes:
-- metadata: require manual coordinates
-- auto: detect on measured full-frame broadband source from original RC3 selected spectral bands
-- auto_fallback (default): automatic only when PxDimensions is absent
+Use CSV, XLSX or ODS. Preserve the original spreadsheet. One row per acquisition; `DataID` must be unique. Define the well using `CoreID`. `CoreDir` is optional (defaults to CoreID). Required acquisition identity and settings: `Tube_Section`, `DirName`, `TopLight`, `BottomLight`, `Exposure`, `FrameRate`. Required physical registration: `TopDepth`, `BottomDepth` (meters), `PxDimensions` (row0,row1,col0,col1, zero-based half-open), and `RC4_physical_y0/1` or `Ytop_X`/`Ybottom_X` (explicit Y,X pairs). The physical-marker rows need not coincide with crop bounds.
 
-The original RC3 detector is reused, not a replacement algorithm. The automatically detected crop is proposed, not silently accepted. A successful geometry audit yields AUTO_ROI_REVIEW until the measured QA is reviewed; missing physical markers or incompatible ROI yields HOLD. No full-frame fallback and no automatic assumption that detected crop endpoints are physical depth markers. A metadata-only run never reads imagery, never claims auto ROI success, and emits AUTO_ROI_REQUIRED if applicable.
+The original spreadsheet may use `Ytop_ X` and `Ybottom_ X`. The reader recognizes precisely these aliases, preserves the original fields in derived records and rejects conflicts with canonical values. It does not edit the source spreadsheet. The measured section-330 registration confirmed the compatibility correction.
 
-```bash
-.venv/bin/python tools/plan_well.py --config well.json --metadata-only
-.venv/bin/python tools/plan_well.py --config well.json --scan HSIUM-2010
-```
+The native layout is `HSI_ROOT/DirName/capture/DirName.hdr` and the corresponding `DARKREF_DirName.hdr`, with matching binary files. See [data contract](DATA_FORMATS.md).
 
-Use a new output_root each time. Outputs: acquisition_plan.csv, plan_summary.json, measured_roi_review.html when real images exist, per-scan ROI QA PNG and algorithm JSON. No synthetic preview is generated. For benchmark testing, set roi_mode=auto, use the archived plan CSV and measured HSI mount; compare proposed crop against manual ROI coordinates. The 309 archived geometry endpoints already agree with the new planner at 1e-8 m (unit test). Measured HSIUM-2010 auto ROI was benchmarked and requires review; full automatic scientific acceptance is not established.
+## Plan and inspect
 
-After review, the approved crop can be written into a new metadata copy as PxDimensions; keep original annotation and detection provenance separately. Use strict depth markers. New-well scientific processing remains a separate acceptance gate.
-
-## Revision 6 calibrated section execution
-
-A new well section can now be processed with reviewed, explicitly supplied 224-band common-gain standards and per-acquisition coefficient files (coefficients_dir/DataID/coefficients.csv; DataID must match), reference-only noise parameters, and a validated native detector/shape/profile JSON template. The runner only accepts approved metadata ROI coordinates, even when they originated from automatic detection. It will not use the frozen ALHIC calibration implicitly. Produces native and area-aware bubble profiles, optical spectral statistics, measured HDR, tilted-layer candidates and self-contained measured section HTML. Original source hashes are verified, and only generic core-directory substitutions are applied in a temporary runtime copy.
+From a clean installed checkout, substitute your actual core, paths, scan identity and independently verified transverse pitch (µm):
 
 ```bash
-.venv/bin/python tools/run_well_section.py --config well.json --scan YOUR_DATAID --out /new/section
-.venv/bin/python tools/run_well_section.py --config well.json --scan YOUR_DATAID --out /new/section --execute
+export META=/path/to/metadata.ods
+export RAW=/path/to/hsi
+export CORE=YOUR_CORE
+export SCAN=YOUR_DATAID
+export PITCH=100   # replace with verified pitch for your scanner
+export RUN_ROOT="$HOME/RC4_newcore_$(date +%Y%m%d_%H%M%S)"
+mkdir "$RUN_ROOT"
+.venv/bin/python examples/01_new_well.py --well-id "$CORE" \
+  --metadata "$META" --hsi-root "$RAW" --pixel-size-um "$PITCH" \
+  --output "$RUN_ROOT/plan"
+.venv/bin/python examples/01_new_well.py --well-id "$CORE" \
+  --metadata "$META" --hsi-root "$RAW" --pixel-size-um "$PITCH" \
+  --scan "$SCAN" --measured --output "$RUN_ROOT/measured_plan"
 ```
 
-The generalized calibrated section runner passed the HSIUM-2010 Jetstream native profile regression; validation on a different well remains open. Automated generation of well-specific calibration, generalized full-well aggregation and v15 routing for arbitrary wells remain separate engineering gates.
+Read `acquisition_plan.csv`, `plan_summary.json` and measured ROI review when available. ROI modes: `metadata` requires manual coordinates; `auto` proposes a measured crop using the original RC3 automatic AOI detector; `auto_fallback` (default) uses it only if manual coordinates are absent. Invalid manual coordinates HOLD. No full-frame fallback, no inference of physical endpoints from automatic crop endpoints. An auto crop requires review; a metadata-only run cannot validate it. The measured HSIUM-2010 trial covered 99.65% of the manual crop but only 50.37% of its own automatic area fell inside the manual crop; automatic scientific acceptance is not established.
 
-ROI policy: retain detected transverse width unchanged. Intersect longitudinal automatic bounds with independently measured physical endpoints (ceil top, floor bottom); retain original candidate coordinates. Missing physical markers => HOLD for strict science, provisional depth registration only. Manual invalid coordinates are never silently fixed. The HSIUM-2010 measured trial returned 1155:7725,288:863 versus manual 1253:7748,447:741: 99.65% manual coverage, 50.37% automatic area inside manual, raw geometry HOLD; no width refinement is introduced.
+Approve a measured crop in a new metadata copy as `PxDimensions`, retaining original annotation and review provenance. Use explicit physical markers and check the axial scale. Duplicate eligible acquisitions for a section require explicit disambiguation; the RMCA `--selection` mapping is described in [RMCA](RMCA.md).
+
+## Calibrate and process one section
+
+Choose a reviewed same-core top+bottom anchor with suitable in-image white, grey50 and dark-grey panels. Run [standalone calibration](STANDALONE_CALIBRATION.md) from raw main/DARKREF inputs, inspect panel overlays and transfer spectra, and use the freshly derived gain and coefficient files with [the single-section runner](INDEPENDENT_SECTION.md). See [complete commands](QUICKSTART_R72.md), sections 2–3, with your own paths, DataIDs and pitch. Check wavelength coverage, detector support, physical dimensions and quality before interpreting results. An explicit test approval is not production calibration.
+
+For a whole new core, the RMCA audit can inventory geometry and panel consistency, but the r7.2 full-well science adapter must not be reused by substituting only the well name. A separately reviewed batch policy and validation are required. Do not use ALHIC-2501 coefficients, fixed low-illumination membership or historical science outputs as inputs for another core.

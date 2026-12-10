@@ -1,4 +1,4 @@
-# Known layer detection limitations — r7 frozen
+# Known layer detection limitations — RC4 r7.2
 
 Numerical reproducibility is not geological validation. The narrow coherent
 linear/multicue layer detector has demonstrable misses in HSIUM-2010
@@ -17,8 +17,4 @@ linear/multicue layer detector has demonstrable misses in HSIUM-2010
 - Measurements are based on tone-mapped HDR, not calibrated reflectance or
   true physical layer thickness. Separate spectral-only catalogue unavailable.
 
-Do not treat the r7 layer catalogue as complete. Do not change detector
-thresholds during portability work. Separate r8 development will test
-symmetric bright/dark region segmentation on calibrated linear HSI and
-independent spectral changes, with blind detection and independent controls.
-Bubble, calibration, Blue/NIR recovery and viewer baseline remain frozen.
+The example is a historical measured diagnostic, not a new r7.2 layer match. The independent release preserves the narrow detector; candidate-count agreement does not establish layer-by-layer correspondence or completeness. Broad bright/dark regions and independent spectral changes require separate scientific validation. See [scientific methods](SCIENTIFIC_METHODS.md) and [release evidence](RELEASE_R72.md).

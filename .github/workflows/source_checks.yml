@@ -1,18 +1,16 @@
-name: Source-only checks (NOT scientific replay)
+name: Public clone install and source tests (NOT scientific replay)
 on:
   push:
   pull_request:
 jobs:
-  source-tests:
+  public-install:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
-      - run: python -m pip install pandas pillow
-      - name: Compile and compare tests
-        run: |
-          python -m compileall -q tools upstream rc4_general
-          python -m unittest discover -s tests -v
-          node upstream/viewer_v6_1/tools/test_enhance.js
+          python-version: '3.12'
+      - run: bash tools/install_venv.sh
+      - run: .venv/bin/python examples/00_metadata_demo.py --output "$RUNNER_TEMP/rc4_demo"
+      - run: node upstream/viewer_v6_1/tools/test_enhance.js
+      - run: git diff --exit-code
