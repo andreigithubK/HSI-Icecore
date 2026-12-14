@@ -1,130 +1,161 @@
-# HSI-Icecore: From scan to stratigraphy
+# HSI-Icecore package
 
-**Hyperspectral imaging for non-destructive characterization of ice cores**
+## From hyperspectral line scan data to stratigraphy
 
-HSI-Icecore maps the internal structure of ice cores using hyperspectral imagery. It measures bubble abundance, size, shape and orientation, the spectral properties of bubbles and surrounding ice, and the depth and inclination of internal layers. These measurements complement visual logging and help select intervals for microscopy, micro-computed tomography, chemical, isotopic and gas analyses.
+**A Reproducible Hyperspectral Workflow for Non-Destructive Ice-Core Characterization**
 
-The open-source Python software is portable and designed for application to multiple ice cores. Acquisition metadata, hyperspectral images and reference measurements define the geometry and calibration of each core. The workflow produces images, spectra and quantitative profiles on a common depth axis.
+Hyperspectral imaging · Bubble microstructure · Depth-resolved stratigraphy
 
-The application presented here is the ALHIC-2501 ice core from Allan Hills, Antarctica, studied within the Center for Oldest Ice Exploration (COLDEX) research program.
+HSI-Icecore is a metadata-driven Python framework for extracting co-registered spectral and image-derived measurements of bubble abundance, size, and shape from hyperspectral ice-core scans at submillimeter spatial resolution. It extends conventional visual logging to support standardized selection of intervals for subsequent microscopy, micro-computed tomography, chemical, isotopic, and gas analyses.
 
-**[Explore the interactive ALHIC-2501 results](viewer/ALHIC-2501_RC4_public.html)** — download the HTML file and open it in a browser.
+Developed using the ALHIC-2501 ice core (Allan Hills, Antarctica), within the Center for Oldest Ice Exploration (COLDEX) research program.
 
-## Instrument and acquisition
+| Profile sections | Registered HDR sections | Bubble-density windows | Layer candidates |
+| :-: | :-: | :-: | :-: |
+| **299** | **296** | **50,253** | **2,981** |
 
-<table>
-<tr><td width="50%"><img src="docs/images/icespec_scanner.jpg" alt="IceSpec scanner" width="100%"/></td><td width="50%"><img src="docs/images/dark_field_geometry.png" alt="Top and bottom oblique illumination geometry" width="100%"/></td></tr>
-<tr><td>IceSpec push-broom scanning system</td><td>Oblique dark-field illumination</td></tr>
-</table>
 
-The Specim FX10e camera records 224 spectral bands from approximately 432 to 1004 nm. The nominal sampling across the core is 100 µm per pixel. Oblique illumination from above and below the ice reveals bubbles, interfaces and internal structure through scattered light. The quantitative analysis uses scans acquired with both light sources operating. Each scan includes reference panels, and a separate dark-reference recording measures the camera signal in the absence of light.
+*Current measured RC4 viewer inventory (v15 primary bubble profiles): 55,278 profile rows, 54,965 optical rows, 50,237 diameter values. Registered image depth range: 1.463–326.795 m. Three acquisitions have held depth scales; section 22 is excluded by the viewer. Gaps are retained.*
 
-## Processing workflow
+[![Full icecore overview: measured HDR strip and depth-aligned bubble profiles from the RC4 viewer](docs/images/full_icecore_overview.png)](file:///Users/avk/gitlab-pr/github/HSI-Icecore/docs/images/full_icecore_overview.png)
 
-**Metadata review → reference-panel measurements → noise assessment and radiometric calibration → bubble analysis → background and spectra → layer detection → depth profiles and visualization.**
+*Generated from the measured viewer's registered HDR and v15 primary profile payload. Image strip is downsampled and horizontally aligned to physical depth; only 296 depth-registered acquisitions are plotted. Click the overview to inspect the full-resolution figure.*
 
-### 1. Metadata review and depth registration
+## Scientific workflow
 
-Check scan identifiers, illumination, exposure time, frame rate, physical depth markers and the boundaries of the ice in each image. Review missing or inconsistent records and select the acquisitions suitable for analysis.
+1. Read raw ENVI hyperspectral cubes (224 spectral bands).
 
-Map image rows to physical depth using the measured positions of the section's top and bottom markers. The region of interest (ROI) may occupy only part of that interval. Its depth limits and sampling along the core are calculated from its position in the original image.
+2. Calibrate with reference targets and screen wavelengths using signal-to-noise ratio, relative response and saturation.
 
-<img src="docs/images/core_roi.png" alt="Reference targets and core-only region of interest" width="400" />
+3. Identify the core-only ROI from acquisition metadata.
 
-*Reference panels and the region of interest containing the ice.*
+4. Detect bubble-like features using robust spectral residuals and local maxima, then segment and characterize objects.
 
-### 2. Reference-panel measurements and radiometric consistency
+5. Map measurements to physical depth and summarize in 1-cm windows stepped every 0.5 cm.
 
-Locate the white (100%), grey (50%) and dark-grey (25%) reflectance reference panels. Subtract the camera dark signal and measure the response of each panel at every wavelength.
+6. Derive geophysical indicators and rank candidate intervals for follow-up sampling.
 
-Compare acquisitions made with the same illumination, exposure and frame rate. Differences in panel response reveal changes in illumination or instrument response. Acquisitions with different illumination conditions are grouped for separate calibration.
+## 1. Imaging and calibration
 
-![Measured reference panel registration](docs/images/r72_reference_registration.png)
 
-*Reference-panel measurements in repeated scans.*
+| ![](docs/images/icespec_scanner.jpg "IceSpec scanner photograph") | ![](docs/images/dark_field_geometry.png "Oblique dark-field illumination geometry") |
+| - | - |
+| IceSpec push-broom scanning system | Top and bottom oblique illumination geometry |
 
-![Measured white panel response relative to a reference acquisition](docs/images/r72_panel_response.png)
+- Specim FX10e VNIR camera, 224 bands, approximately 432–1004 nm.
 
-*Ten scans have similar white-panel responses. Another scan, made with the same recorded settings, has only about 31% of the reference signal.*
+- Nominal transverse sampling: 0.1 mm/pixel.
 
-### 3. Noise assessment and radiometric calibration
+- Oblique dark-field illumination records scattered light; top illumination emphasizes surface features, while bottom illumination emphasizes bubbles and internal structure.
 
-Evaluate the camera response and noise as functions of wavelength. The reference measurements are assessed using a minimum signal-to-noise ratio of 20, a minimum relative throughput of 15% and a maximum white-panel saturation of 0.1%.
+- The bubble scans use 100% bottom and 50% top illumination. RC4 production uses combined top+bottom acquisitions only.
 
-For each group of acquisitions, use a reference scan to calculate wavelength-dependent calibration coefficients. Panel measurements transfer the calibration to individual scans. This yields relative optical intensity values corrected for the camera dark signal, exposure and spectral response.
+Raw frames include the ice, reference targets, holder/background and end strips. Metadata supplies the expected core geometry; intensity, texture, connected components and morphology support ROI refinement. RC4 prioritizes audited pixel coordinates and holds unsuitable or uncertain geometry for review.
 
-Bubble detection uses 24 bands selected from 550–900 nm. Layer detection uses spectral bands between 600 and 750 nm. Details of wavelength selection and calibration quality checks are described in the [calibration guide](docs/STANDALONE_CALIBRATION.md).
+![Reference targets and core ROI](docs/images/core_roi.png)
 
-![Measured white reference and dark-reference diagnostics](docs/images/r72_noise_spectrum.png)
+### Usable spectral window
 
-*Reference signal, noise and signal-to-noise ratio as functions of wavelength (section 332).* 
+Reference-based relative response and signal-to-noise estimates provide wavelength screening. Let W and D denote the white-target and camera dark-reference signals and N the combined wavelength-dependent noise.
 
-### 4. Bubble detection and geometry
+- Relative response: R(λ) = (raw − D)/(W − D)
 
-Identify bubbles as local intensity peaks above fluctuations in the surrounding ice. Separate neighboring features by segmentation and measure their projected outlines. Exclude saturated and unusable image regions.
+- Reference SNR: |W − D|/N
 
-Bubble density is calculated as the number of detected bubbles per unit area of ice where image quality permits reliable detection. The other measurements include projected bubble area fraction, equivalent diameter, elongation, orientation angle and orientation strength. The volume of a sphere with the measured equivalent diameter provides an estimate of the contribution of bubble size.
+- Relative throughput: T(λ) = (W − D)/max(W − D), not absolute transmission.
 
-![Bubble detection and area used for measurements](docs/images/r72_bubble_support.png)
+Poster screening: SNR ≥ 20, T ≥ 0.15, saturation ≤ 0.1%. The HSIUM-1033 example retains **197 bands over 437–970 nm**, with median reference SNR **100.2**. This is instrument-reference SNR, not the SNR of ice-core features.
 
-*Section 332: image of the ice, saturation mask, detected bubbles and the area used for density measurements.*
+![Measured reference SNR and selected wavelength range](docs/images/reference_snr.png)
 
-### 5. Background ice and spectral measurements
+## 2. Bubble-object measurements
 
-Measure the spectra of bubbles and surrounding ice separately in 5 mm depth intervals. Calculate their intensity summaries in the visible (430–700 nm), red (600–750 nm) and near-infrared (850–960 nm) ranges, as well as their spectral contrast. A relative optical index compares the background and bubble responses between 550 and 700 nm.
+The poster detector forms a broadband image from the usable bands, removes the local median background, and detects residual peaks above 0.7 robust standard deviations (σ = 1.4826 × MAD). Local maxima, watershed segmentation and component/quality filtering separate and characterize neighboring features. The poster reports a minimum accepted equivalent diameter of 0.195 mm; these are optical image-feature measurements, not a direct gas census.
 
-Reconstruct an image of the surrounding ice by filling the areas occupied by detected bubbles using the Telea inpainting method. Contrast enhancement of this image reveals fine structures that may be obscured by bubbles. Spectral measurements are calculated from the original calibrated image.
 
-![Measured spectra of bubble pixels and surrounding ice](docs/images/r72_bubble_background_spectrum.png)
+| ![](docs/images/bubble_detection.png "Measured bubble detection example") | ![](docs/images/bubble_geometry.png "Bubble geometry and volume proxy definitions") |
+| - | - |
+| Bubble-feature detections | Projected geometry and measurement definitions |
 
-*Section 332: relative optical spectra of bubbles and surrounding ice.*
+- Abundance: count density and projected area fraction.
 
-### 6. Detection of internal layers
+- Geometry: equivalent diameter, elongation, orientation angle and orientation strength.
 
-Identify coherent inclined bright and dark structures in the calibrated imagery. Each layer candidate is characterized by its depth, inclination, contrast type (bright or dark), and detection score. The positions of the candidates are displayed on the images for visual interpretation and selection of intervals for stratigraphic studies.
+- Sphere-equivalent volume proxy: V\* = πd³/6. This emphasizes larger objects; it is not a measured three-dimensional gas volume.
 
-![Depth and inclination of candidate layers](docs/images/r72_layer_candidates.png)
+- Spectral measurements: bubble-center and surrounding-ice spectra, spectral contrast, slope, extrema and blue/NIR ratios.
 
-*Depth and inclination of detected layer candidates. Colors distinguish the acquisition conditions described below.*
+![Measured bubble and surrounding-ice spectra and spectral contrast](docs/images/bubble_spectra.png)
 
-### 7. Depth profiles and visualization
+Background-ice spectra characterize the surrounding matrix independently of bubble-centered measurements. In RC4, gated Blue/NIR recovery can supplement the primary detector where broadband measurements lack usable support. Recovered measurements retain provisional support and quality flags.
 
-Calculate bubble statistics in 10 mm windows at 5 mm intervals along the core. Measurements require at least half of the window area to be usable for bubble detection. Exclude the first and last 25 mm of each section from these statistics. Optical measurements are calculated in 5 mm bins.
+## 3. Depth profiles and candidate intervals
 
-Align bubble statistics, spectral measurements, images of the original and bubble-removed ice, and detected layers on a common physical depth axis. The interactive viewer provides full-core profiles, local images and spectra, layer overlays, and median and median absolute deviation summaries. Gaps between acquisitions remain visible.
+Audited metadata maps each valid image row to physical depth. Sections are aligned on a common icecore depth axis, with unscanned intervals left as gaps, without interpolation. The portable implementation accounts for the acquisition-crop offset and audited endpoints.
 
-![Measured profiles for section 332](docs/images/r72_section332_profiles.png)
+The standard profiles use **1 cm windows stepped every 0.5 cm**. Four partly decorrelated scoring families represent:
 
-*Section 332: physical and optical profiles aligned with depth.*
+| Family | Measurements |
+| - | - |
+| Abundance and volume | Density, projected area fraction, volume proxy |
+| Size, shape and orientation | Diameter, elongation, orientation strength |
+| Bubble-center spectra | Optical contrast and spectral descriptors |
+| Background-ice spectra | Matrix optical and spectral response |
 
-## Application to ALHIC-2501
 
-The analysis includes 253 acquisitions, spanning 229.64 m of analyzed ice within the 326.8 m core depth range.
+The poster's local anomaly method compares each window with neighboring measurements within ±10 cm of the same scan, excluding the central ±1.25 cm. Robust deviations from the local median are normalized by MAD; regression accounts for geometry and acquisition effects. Candidate intervals require one family score ≥ 2.5 or two ≥ 2.0 after artifact rejection. Adjacent windows are merged and ranked by anomaly strength and multi-family support. The poster describes this anomaly-ranking approach; its historical interval totals are not substituted for the current viewer’s tilted-layer candidate count.
 
-| Processed acquisitions | Valid bubble-statistics windows | Layer candidates |
-| ---: | ---: | ---: |
-| 253 | 34,408 of 46,316 | 2,669 |
+Candidate intervals are priorities for laboratory investigation, not confirmed geological layer boundaries. Continuous full-icecore change-point analysis, multivariate segmentation and independent stratigraphic interpretation remain research directions.
 
-[![Measured physical profiles along ALHIC-2501](docs/images/r72_well_physical_profiles.png)](docs/images/r72_well_physical_profiles.png)
+## 4. From data cube  to interactive profiles
 
-*Bubble measurements along the core. Nominal illumination is 50% from above and 100% from below. Blue: exposure setting 1, 30 frames/s; green: exposure setting 1, 46.29 frames/s; pink: exposure setting 2, 30 frames/s; orange: reduced measured illumination. Exposure values are instrument settings.*
+**[Download the interactive measured ALHIC-2501 viewer**](file:///Users/avk/gitlab-pr/github/HSI-Icecore/viewer/ALHIC-2501_RC4_v6_1.html) (save the HTML locally, then open it in a browser). This v6.1 public viewer includes 296 registered HDR images and 296 bubble-removed background images as web-size derivatives, all background contrast modes, and complete numerical profile payloads.
+
+
+| ![](docs/images/raw_hsi.png "Raw hyperspectral scan with calibration target and core") | ![](docs/images/processed_section.png "Poster example of registered bubble, background and layer features") |
+| - | - |
+| Raw HSI scan and ROI | Poster example of registered features and profiles |
+
+The current portable RC4 viewer aligns measured HDR, bubble-removed background and profile tracks on a shared depth axis. Background display modes include original Telea reconstruction, contrast stretch and local layer contrast. The layer score control filters existing candidates; display enhancement does not modify scientific measurements.
+
+![Measured RC4 section 269 with registered HDR and bubble profiles](docs/images/section269_measured.png)
+
+*Archived RC4 example, ALHIC-2501 section 269 (HSIUM-2010), 254.863–255.858 m. Image horizontally enlarged for profile comparison; invalid windows are not filled.*
+
+## Reproducibility and software status
+
+RC4 r7.1 is the portable scientific software baseline. The measured viewer inventory was originally extracted from the archived v5 build (30 November 2026). The supplied v6.1 measured viewer is included with resized imagery; all numerical profile payloads and layer coordinates are preserved. The following checks are independent of the viewer inventory figures above.
+
+| Benchmark | Result |
+| - | - |
+| Native measured replay, HSIUM-2010 | 200 rows; 185 columns; 35,721 compared values; zero discrepancies at stated tolerances |
+| Gated Blue/NIR recovery replay | 9 acquisitions; 955 recovered windows, matching the expected total |
+| Portable viewer v6.1 | Source tests passed; full measured interactive acceptance pending |
+
+
+The measured reference environment was clean Jetstream Linux, Python 3.12.13. Full-icecore fresh replay, independent scientific validation on other cores, and reliable automatic layer-boundary detection remain ongoing work.
 
 ## Getting started
 
-HSI-Icecore runs on Linux and Windows Subsystem for Linux (WSL). To analyze an ice core, provide its original ENVI hyperspectral scans, camera dark references and acquisition metadata.
+- [Clean installation](file:///Users/avk/gitlab-pr/github/HSI-Icecore/docs/CLEAN_INSTALL.md)
 
-- [Installation and complete processing workflow](docs/QUICKSTART_R72.md)
-- [Input data and metadata](docs/DATA_FORMATS.md) · [Adapting to another core](docs/MULTI_WELL.md)
-- [Scientific methods](docs/SCIENTIFIC_METHODS.md) · [Calibration](docs/STANDALONE_CALIBRATION.md) · [Layer limitations](docs/LAYER_LIMITATIONS.md)
-- [Interactive viewer guide](docs/RMCA_VIEWER_GUIDE.md) · [Executable examples](examples/README.md)
+- [Reproduce one measured section](file:///Users/avk/gitlab-pr/github/HSI-Icecore/docs/REPRODUCE_ONE_SECTION.md)
 
-The source code is distributed under the GPL-3.0 license.
+- [Portable CLI and configuration](file:///Users/avk/gitlab-pr/github/HSI-Icecore/docs/PORTABLE_CLI.md)
+
+- [New-core metadata](file:///Users/avk/gitlab-pr/github/HSI-Icecore/docs/MULTI_WELL.md) and [data formats](file:///Users/avk/gitlab-pr/github/HSI-Icecore/docs/DATA_FORMATS.md)
+
+- [Interactive viewer](file:///Users/avk/gitlab-pr/github/HSI-Icecore/docs/VIEWER_V6_1.md)
+
+- [Scientific methods](file:///Users/avk/gitlab-pr/github/HSI-Icecore/docs/SCIENTIFIC_METHODS.md) and [layer limitations](file:///Users/avk/gitlab-pr/github/HSI-Icecore/docs/LAYER_LIMITATIONS.md)
+
+Measured replay requires authorized access to raw ENVI data, reference scans, corrected metadata and archived run products. The source-review candidate does not distribute these private inputs.
 
 ## Research team
 
-**Mikhail N. Zhizhin**¹, **Andrei V. Kurbatov**², **Mabel Ince**³, **Hayley Beaudoin**², **Curtis D. Labombard**⁴, **Geoffrey Hargreaves**⁴, **Richard Nunn**⁴.
+**Mikhail N. Zhizhin¹, Roisin Rumsey², and Andrei V. Kurbatov²**
 
-¹ Colorado School of Mines · ² University of Maine · ³ Columbia University · ⁴ USGS
+¹ Colorado School of Mines · ² University of Maine
 
 Contacts: [Andrei Kurbatov](mailto:akurbatov@maine.edu) · [Mikhail Zhizhin](mailto:mzhizhin@mines.edu).
 
@@ -132,8 +163,13 @@ Contacts: [Andrei Kurbatov](mailto:akurbatov@maine.edu) · [Mikhail Zhizhin](mai
 
 Kurbatov, A. V., Breton, D. J., Hargreaves, G., LaBombard, C., Nunn, R., Rumsey, R., and Zhizhin, M. (2025). *IceSpec: An ice-core hyperspectral imaging framework.* Past Global Changes Magazine, 33(2), 50–51. [https://doi.org/10.22498/pages.33.2.50](https://doi.org/10.22498/pages.33.2.50).
 
-[University of Maine Climate Change Institute publication page](https://climatechange.umaine.edu/2025/10/29/icespec-an-ice-core-hyperspectral-imaging-framework-pages-magazine-2025-kurbatov-a-v-breton-d-j-hargreaves-g-labombard-c-nunn-r-rumsey-r-and-zhizhin-m/).
-
 ### Acknowledgments
 
-NSF Center for Oldest Ice Exploration (COLDEX), NSF Science and Technology Center Program and Office of Polar Programs, award OPP 2019719.
+Office of Polar Programs, award OPP 2019719 and NSF Center for Oldest Ice Exploration (COLDEX), NSF Science and Technology Center Program.
+
+## Release status
+
+RC4 r7.1 source release under the repository’s GPL-3.0 license. The scientific figures are included with redistribution approval. Raw cubes, private metadata, calibration files and archived run products are not distributed. See [release checklist](file:///Users/avk/gitlab-pr/github/HSI-Icecore/docs/GITHUB_RELEASE_CHECKLIST.md) for remaining scientific validation limits.
+
+
+
